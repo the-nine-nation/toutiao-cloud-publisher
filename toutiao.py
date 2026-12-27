@@ -572,7 +572,7 @@ def calibrate_test_draft(page, c, account):
 
 
 
-def inspect_test_draft(page,c,account):
+def inspect_test_draft(page,c,account,owner_essay=False):
     """Find the one known test title; do not create, fill, save or delete anything."""
     official(page)
     security(page,c)
@@ -600,6 +600,11 @@ def inspect_test_draft(page,c,account):
     draft_nav.click(timeout=5000)
     test_title="云端自动化联调测试（不发布）"
     test_body="这是一篇云端编辑器联调测试草稿，请勿发布。\n\n本次仅核对标题、正文和发文设置，不进行公开发布。"
+    if owner_essay:
+        from article_bundle import owner_upload_bundle, expected_sequence
+        from md_layout import editor_sequence, ready_images
+        bundle=owner_upload_bundle(Path(__file__).resolve().parent,"2026-12-27-少用社交媒体多修本心")
+        test_title=bundle["title"]
     for _ in range(10):
         official(page)
         security(page,c)
@@ -617,9 +622,25 @@ def inspect_test_draft(page,c,account):
                     if fields: found.append((p,fields))
                 if len(found)==1:
                     editor,fields=found[0]
-                    report["title_body_verified"]=verify_content(fields,test_title,test_body)
-                    report["title_matches"]=normalized(value(fields[0]))==normalized(test_title)
-                    report["body_matches"]=normalized(value(fields[1]))==normalized(test_body)
+                    if owner_essay:
+                        report["title_matches"]=normalized(value(fields[0]))==normalized(test_title)
+                        report["body_matches"]=editor_sequence(fields[1])==expected_sequence(bundle["blocks"])
+                        report["title_body_verified"]=report["title_matches"] and report["body_matches"]
+                        expected=sum(b.kind=="image" for b in bundle["blocks"])
+                        for _ in range(20):
+                            ims=ready_images(fields[1])
+                            cover=editor.locator(".article-cover .article-cover-images img")
+                            cover_loaded=cover.count()==1 and cover.first.evaluate("(e)=>e.complete && e.naturalWidth>0 && e.naturalHeight>0 && e.currentSrc.startsWith('https://')")
+                            if len(ims)==expected and all(x["loaded"] and x["src_kind"]=="https" for x in ims) and cover_loaded:
+                                break
+                            time.sleep(.4)
+                        report["expected_inline_images"]=expected
+                        report["inline_images"]=[{"loaded":x["loaded"],"src_kind":x["src_kind"]} for x in ims]
+                        report["cover_loaded"]=cover_loaded
+                    else:
+                        report["title_body_verified"]=verify_content(fields,test_title,test_body)
+                        report["title_matches"]=normalized(value(fields[0]))==normalized(test_title)
+                        report["body_matches"]=normalized(value(fields[1]))==normalized(test_body)
                     report["controls"]=inspect_controls(editor,account)
                     return report
                 time.sleep(.4)
@@ -1011,7 +1032,7 @@ def main(argv=None):
                     if a.action == "inspect-test-publication":
                         print("TT_PUBLICATION_JSON="+json.dumps(inspect_test_publication(page,c,a.account),ensure_ascii=False))
                     if a.action == "inspect-test-draft":
-                        metadata = inspect_test_draft(page,c,a.account)
+                        metadata = inspect_test_draft(page,c,a.account,owner_essay=True)
                         print("TT_EXISTING_DRAFT_JSON=" + json.dumps(metadata,ensure_ascii=False))
                     return 0
                 if a.action == "login":
