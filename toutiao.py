@@ -392,7 +392,7 @@ def inspect_controls(page, account=None):
     """Read only structural metadata from rendered controls. No values or user content."""
     labels = ["文章", "写文章", "图文", "标题", "正文", "请输入", "单图", "三图", "封面",
               "上传封面", "上传图片", "添加封面", "投放广告赚收益", "引用AI", "AI", "首发",
-              "声明原创", "定时发布", "同步发布", "立即发布", "发布", "确认发布", "安全验证",
+              "声明原创", "定时发布", "同步发布", "立即发布", "发布", "确认发布", "安全验证", "草稿箱", "草稿", "作品管理", "内容管理",
               "手机验证", "验证码", "保存草稿", "预览"]
     return page.evaluate("""({labels, account}) => {
       const out = [];
@@ -517,6 +517,65 @@ def calibrate_test_draft(page, c, account):
     security(page,c)
     report["title_body_verified"] = verify_content(fields,title,body)
     report["controls"] = inspect_controls(page,account)
+    return report
+
+
+
+def inspect_test_draft(page,c,account):
+    """Find the one known test title; do not create, fill, save or delete anything."""
+    official(page)
+    security(page,c)
+    report={"draft_navigation_found":False,"test_title_visible":False,"title_body_verified":False}
+    def nav(p, patterns):
+        groups=[]
+        for name in patterns:
+            groups.extend([p.get_by_role("link",name=name,exact=True),p.get_by_role("button",name=name,exact=True),
+                           p.get_by_role("tab",name=name,exact=True),p.get_by_text(name,exact=True)])
+        return unique(groups)
+    draft_nav=nav(page,["草稿箱","草稿",re.compile(r"^草稿箱?\s*[（(]?\d+[）)]?$")])
+    if draft_nav is None:
+        work=nav(page,["作品管理","内容管理"])
+        if work is not None:
+            work.click(timeout=5000)
+            for _ in range(8):
+                security(page,c)
+                draft_nav=nav(page,["草稿箱","草稿",re.compile(r"^草稿箱?\s*[（(]?\d+[）)]?$")])
+                if draft_nav is not None: break
+                time.sleep(.4)
+    if draft_nav is None:
+        report["controls"]=inspect_controls(page,account)
+        return report
+    report["draft_navigation_found"]=True
+    draft_nav.click(timeout=5000)
+    test_title="云端自动化联调测试（不发布）"
+    test_body="这是一篇云端编辑器联调测试草稿，请勿发布。\n\n本次仅核对标题、正文和发文设置，不进行公开发布。"
+    for _ in range(10):
+        official(page)
+        security(page,c)
+        target=unique([page.get_by_text(test_title,exact=True)])
+        if target is not None:
+            report["test_title_visible"]=True
+            # Inspect only this specific draft, never another article.
+            target.click(timeout=5000)
+            for _ in range(10):
+                candidates=[p for p in page.context.pages if not p.is_closed() and urlparse(p.url).hostname=="mp.toutiao.com"]
+                found=[]
+                for p in candidates:
+                    security(p,c)
+                    fields=editor_fields(p,c)
+                    if fields: found.append((p,fields))
+                if len(found)==1:
+                    editor,fields=found[0]
+                    report["title_body_verified"]=verify_content(fields,test_title,test_body)
+                    report["title_matches"]=normalized(value(fields[0]))==normalized(test_title)
+                    report["body_matches"]=normalized(value(fields[1]))==normalized(test_body)
+                    report["controls"]=inspect_controls(editor,account)
+                    return report
+                time.sleep(.4)
+            break
+        time.sleep(.4)
+    # Mere lack of title in one visible list does not prove absence.
+    report["controls"]=inspect_controls(page,account)
     return report
 
 
@@ -758,6 +817,8 @@ def parse_args(argv=None):
     inspect.add_argument("--account", required=True)
     calibration = sub.add_parser("calibrate-draft", help="仅填写一次标记勿发布的测试草稿并读回")
     calibration.add_argument("--account", required=True)
+    draft_probe = sub.add_parser("inspect-test-draft", help="只读查找唯一的测试草稿，不再新建")
+    draft_probe.add_argument("--account", required=True)
     for name in ("prepare", "publish"):
         cmd = sub.add_parser(name, help="填入稿件并留在编辑器" if name == "prepare" else "审核后立即提交")
         cmd.add_argument("--title", required=True)
@@ -812,7 +873,7 @@ def main(argv=None):
                 if cookies is not None:
                     import_cookies(context, cookies)
                 page.goto(HOME, wait_until="domcontentloaded", timeout=45000)
-                if a.action in ("check-login", "inspect-editor", "calibrate-draft"):
+                if a.action in ("check-login", "inspect-editor", "calibrate-draft", "inspect-test-draft"):
                     # Give the normal SPA redirect/initial account display a bounded wait.
                     for _ in range(10):
                         try:
@@ -837,6 +898,9 @@ def main(argv=None):
                     if a.action == "calibrate-draft":
                         metadata = calibrate_test_draft(page,c,a.account)
                         print("TT_DRAFT_JSON=" + json.dumps(metadata,ensure_ascii=False))
+                    if a.action == "inspect-test-draft":
+                        metadata = inspect_test_draft(page,c,a.account)
+                        print("TT_EXISTING_DRAFT_JSON=" + json.dumps(metadata,ensure_ascii=False))
                     return 0
                 if a.action == "login":
                     confirm("请在打开的官方头条号页面扫码/正常登录。完成后输入 CONTINUE：")

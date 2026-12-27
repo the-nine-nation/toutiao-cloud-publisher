@@ -191,6 +191,9 @@ def login_diagnostic(output):
         if 'COOKIE_HEADER_' + code in text:
             return 'COOKIE_HEADER_' + code
     known = [
+        (("回读与输入不一致", "发布前稿件回读不一致"), "EDITOR_READBACK_MISMATCH"),
+        (("编辑器已有不同内容",), "EDITOR_ALREADY_HAS_CONTENT"),
+        (("未找到唯一文章编辑器", "还是找不到唯一标题/正文输入框"), "EDITOR_SELECTOR_NOT_VERIFIED"),
         (("Cookie 文件不存在", "无法读取 Cookie JSON", "Cookie JSON 应为", "Cookie JSON 应包含", "Cookie 请求头", "无法读取 Cookie 文件", "Cookie 项缺少", "Cookie 内容格式", "Cookie 域名格式", "Cookie path 格式", "必须明确指定", "Cookie 不能同时包含", "Cookie 有效期格式", "Cookie 安全字段", "Cookie sameSite", "不支持分区 Cookie", "Cookie 文件含重复项"), "COOKIE_INVALID_FORMAT"),
         (("Cookie 文件包含非 toutiao.com 域", "仅接受头条官方 HTTPS Cookie URL"), "COOKIE_WRONG_DOMAIN"),
         (("Cookie 已全部过期",), "COOKIE_EXPIRED_FILE"),
@@ -232,15 +235,15 @@ def run_browser(action, root, cookie, account, article=None, config=None):
         try:
             result = subprocess.run(args, cwd=root, env=env, capture_output=True, timeout=180)
         except (OSError, subprocess.TimeoutExpired):
-            if action in ('check-login','inspect-editor','calibrate-draft'):
+            if action in ('check-login','inspect-editor','calibrate-draft','inspect-test-draft'):
                 print('AUTH_DIAGNOSTIC=RUNNER_TIMEOUT_OR_LAUNCH_ERROR')
             return 3
         # Only the fixed classification is emitted; never copy raw browser output or credentials.
-        if action == 'check-login':
+        if action in ('check-login','inspect-editor','calibrate-draft','inspect-test-draft'):
             diagnostic = 'ACCOUNT_VERIFIED' if result.returncode == 0 else login_diagnostic(result.stdout + b'\n' + result.stderr)
             print('AUTH_DIAGNOSTIC=' + diagnostic)
-        if action in ('inspect-editor','calibrate-draft') and result.returncode == 0:
-            marker = 'TT_INSPECT_JSON=' if action=='inspect-editor' else 'TT_DRAFT_JSON='
+        if action in ('inspect-editor','calibrate-draft','inspect-test-draft') and result.returncode == 0:
+            marker = {'inspect-editor':'TT_INSPECT_JSON=','calibrate-draft':'TT_DRAFT_JSON=','inspect-test-draft':'TT_EXISTING_DRAFT_JSON='}[action]
             for line in result.stdout.decode('utf-8',errors='replace').splitlines():
                 if line.startswith(marker):
                     try:
@@ -288,6 +291,7 @@ def main(argv=None, root=ROOT):
     sub.add_parser("check-login", help="云端只读认证检查")
     sub.add_parser("inspect-editor", help="只读获取编辑器控件元数据，不填写不发布")
     sub.add_parser("calibrate-draft", help="只写一次测试草稿，不发布")
+    sub.add_parser("inspect-test-draft", help="仅查看已有测试草稿")
     pub = sub.add_parser("publish", help="需显式授权；默认关闭")
     pub.add_argument("--date", required=True)
     pub.add_argument("--approval-sha256", required=True)
@@ -311,9 +315,9 @@ def main(argv=None, root=ROOT):
             status=run_browser("calibrate-draft",root,cookie,account,config=config)
             print("测试草稿回读检查完成；未点击发布。" if status==0 else "测试草稿结果未确认；可能自动保存，请不要重复创建。")
             return status
-        if args.action in ("check-login","inspect-editor"):
+        if args.action in ("check-login","inspect-editor","inspect-test-draft"):
             cookie,account = read_secret()
-            config = root / "selectors.production.json"
+            config = root / ("selectors.calibration.json" if args.action=="inspect-test-draft" else "selectors.production.json")
             status = run_browser(args.action,root,cookie,account,config=config if config.exists() else None)
             print("登录账号已识别（只读；不代表可发文）" if not status else "登录未确认/网络或验证阻塞；未尝试发布。")
             return status

@@ -30,8 +30,8 @@ jobs:
           TOUTIAO_COOKIES_JSON: ${{ secrets.TOUTIAO_COOKIES_JSON }}
           TOUTIAO_ACCOUNT: ${{ vars.TOUTIAO_ACCOUNT }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = "push" ] && python -c 'import json,sys; sys.exit(json.load(open("state/preflight-request.json")).get("request")!="inspect-editor")'; then
-            python cloud_job.py inspect-editor
-          else
-            python cloud_job.py check-login
+          request=check-login
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            request="$(python -c 'import json; r=json.load(open("state/preflight-request.json")).get("request"); print(r if r in ("inspect-editor","inspect-test-draft") else "check-login")')"
           fi
+          python cloud_job.py "$request"
