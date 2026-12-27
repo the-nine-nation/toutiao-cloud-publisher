@@ -20,7 +20,6 @@ def editor_sequence(body):
         // The real editor adds an error/loading UI beside the actual pgc-img.
         // Do not count these UI assets as manuscript images.
         if(e.matches('.img-loading-container') || e.closest('.img-loading-container'))return;
-        // MASK is the editor-only overlay of the observed image widget, not a caption.
         if(e.tagName==='MASK' && e.parentElement?.querySelector('img'))return;
         if(e.tagName==='IMG'){flush();seq.push('<IMAGE>');return;}
         if(e.matches('button,script,style,[role=button],[aria-hidden=true]'))return;
@@ -67,31 +66,6 @@ def paste_html_block(page,body,b):
         raise Stop("浏览器 HTML 粘贴未确认；不尝试覆盖编辑器或降级为不完整文章。") from None
 
 
-IMAGE_ANCHOR = "TT_IMAGE_ANCHOR_7E2C"
-
-def image_anchor(body):
-    """Use a temporary paragraph as the editor's replace-on-image target."""
-    if IMAGE_ANCHOR in body.inner_text():
-        raise Stop("图片临时占位符已存在，停止。")
-    body.page.keyboard.insert_text(IMAGE_ANCHOR)
-    # The live editor replaces its most recent nonempty paragraph when an image
-    # is confirmed. Verify that the paragraph it can replace is only the marker.
-    if not body.evaluate("""(e,marker)=>{
-      const s=window.getSelection(),n=s?.anchorNode;
-      const block=n?.nodeType===Node.TEXT_NODE?n.parentElement:n;
-      const p=block?.closest('p,div');
-      return !!(s?.isCollapsed && p && p.parentElement===e && p.innerText.trim()===marker);
-    }""",IMAGE_ANCHOR):
-        raise Stop("图片临时独立段落未验证，停止。")
-
-def layout_metadata(body):
-    # Never return manuscript text; the structural metadata identifies editor UI.
-    return body.evaluate("""e=>Array.from(e.children).slice(-12).map(x=>({
-      tag:x.tagName,classes:Array.from(x.classList).slice(0,8),length:(x.innerText||'').trim().length,
-      img_count:x.querySelectorAll('img').length,
-      children:Array.from(x.children).slice(0,8).map(z=>({tag:z.tagName,classes:Array.from(z.classList).slice(0,8),length:(z.innerText||'').trim().length,editable:z.getAttribute('contenteditable')}))
-    }))""")
-
 def inline_upload(page,body,c,path):
     """Upload via observed editor toolbar, never via private HTTP API."""
     toolbar=configured(page,c,"inline_image_button")
@@ -134,10 +108,22 @@ def fill_markdown(page,fields,bundle,c,upload=inline_upload):
             paste_html_block(page,body,block)
             print("TT_STAGE=TEXT_BLOCK_PASTED")
         else:
-            if upload is inline_upload:
-                print("TT_UPLOAD_UI_JSON="+__import__("json").dumps({"phase":"before_image","dom":layout_metadata(body)}))
-                image_anchor(body)
             upload(page,body,c,asset_path(bundle["folder"],block.asset))
+            # The live editor sometimes replaces the preceding paragraph when
+            # confirming an image. Recover only that exact, observable mutation.
+            if expected and expected[-1].kind=="text":
+                before=expected_sequence(expected+[block])
+                missing=expected_sequence(expected[:-1]+[block])
+                observed=editor_sequence(body)
+                if observed!=before and observed==missing:
+                    slot=body.locator(":scope > p:has(+ div:has(img)):not(:has(img))").last
+                    if slot.count()!=1 or not slot.evaluate("e=>!e.innerText.trim() && !e.querySelector('img') && !!e.nextElementSibling?.querySelector('img')"):
+                        raise Stop("插图导致上一段缺失，但未找到可核实的还原位置，停止。")
+                    slot.click(timeout=5000)
+                    if not slot.evaluate("e=>{const s=window.getSelection();return !!(s?.isCollapsed && e.contains(s.anchorNode));}"):
+                        raise Stop("插图后还原段落光标未确认，停止。")
+                    paste_html_block(page,body,expected[-1])
+                    print("TT_STAGE=PREVIOUS_PARAGRAPH_RESTORED")
         expected.append(block)
         for _ in range(10):
             if editor_sequence(body)==expected_sequence(expected):
@@ -147,7 +133,6 @@ def fill_markdown(page,fields,bundle,c,upload=inline_upload):
             actual=editor_sequence(body);target=expected_sequence(expected)
             print("TT_STAGE=LAYOUT_READBACK_MISMATCH")
             print("TT_UPLOAD_UI_JSON="+__import__("json").dumps({"block":i+1,"actual_lengths":[-1 if x=="<IMAGE>" else len(x) for x in actual],"expected_lengths":[-1 if x=="<IMAGE>" else len(x) for x in target]}))
-            if block.kind=="image": print("TT_UPLOAD_UI_JSON="+__import__("json").dumps({"phase":"after_image","dom":layout_metadata(body)}))
             raise Stop(f"Markdown 第 {i+1} 个块读回顺序或文本不一致；停止且保留草稿。")
     if normalized(value(title))!=normalized(bundle["title"]) or editor_sequence(body)!=expected_sequence(bundle["blocks"]):
         raise Stop("图文最终顺序和标题未通过核对。")
