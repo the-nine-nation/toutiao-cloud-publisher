@@ -88,37 +88,57 @@ def load_config(path):
 
 
 def cookies_from_header(raw):
-    """Strict import of the owner's Cookie request header for mp.toutiao.com only.
+    """Import only a single Cookie request header for the official creator host.
     
-    A request header has no expiry/domain metadata. Use secure host-scoped, 
-    HttpOnly session cookies; do not grant access to additional domains.
+    DevTools can copy the label and value on separate lines, or wrap cookie
+    pairs at semicolons. Preserve all values; reject unrelated headers or
+    conflicting duplicate names rather than guessing cookie paths.
     """
+    def fail(code):
+        raise Stop("COOKIE_HEADER_" + code + "（Cookie 请求头格式不合法）")
+
     if not isinstance(raw, str):
-        raise Stop("Cookie 请求头格式不合法。")
-    raw = raw.strip()
-    if raw.lower().startswith("cookie:"):
-        raw = raw.split(":", 1)[1].strip()
-    if not raw or any(c in raw for c in ("\r", "\n", "\x00")):
-        raise Stop("Cookie 请求头格式不合法。")
-    parts = raw.split(";")
-    if parts and not parts[-1].strip():
-        parts.pop()
+        fail("NOT_TEXT")
+    raw = raw.strip(" \t\r\n\ufeff")
+    if not raw:
+        fail("EMPTY")
+    # Exactly one optional header name, case-insensitive, including DevTools
+    # label on its own line. Never parse an entire curl command or header block.
+    raw = re.sub(r"(?i)^cookie(?:[ \t]*:[ \t]*|[ \t]*\r?\n[ \t]*)", "", raw, count=1).strip()
+    if not raw:
+        fail("EMPTY")
+    if "\x00" in raw:
+        fail("INVALID_CONTROL")
+    # Accept line wraps only at pair boundaries. This neither decodes nor
+    # concatenates secret values split across lines or other header fields.
+    raw = re.sub(r";[ \t]*(?:\r?\n[ \t]*)+", "; ", raw)
+    raw = re.sub(r"[ \t]*(?:\r?\n[ \t]*)+;", ";", raw)
+    if "\r" in raw or "\n" in raw:
+        fail("MULTIPLE_LINES")
+    pairs = raw.split(";")
+    if pairs and not pairs[-1].strip():
+        pairs.pop()
     cookies = []
-    names = set()
-    attributes = {"domain", "path", "expires", "max-age", "secure", "httponly", "samesite", "partitioned"}
-    for part in parts:
-        name, sep, value = part.strip().partition("=")
-        if not sep or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name) or name.lower() in attributes:
-            raise Stop("Cookie 请求头格式不合法（仅接受 Cookie，不接受 Set-Cookie 属性）。")
+    names = {}
+    attrs = {"domain", "path", "expires", "max-age", "secure", "httponly", "samesite", "partitioned"}
+    value_re = r"[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]*"
+    for part in pairs:
+        name, sep, val = part.strip().partition("=")
+        if not sep or not re.fullmatch(r"[!#$%&'*+.^_\x60|~0-9A-Za-z-]+", name) or name.lower() in attrs:
+            fail("INVALID_NAME_OR_ATTRIBUTE")
+        # RFC6265 quoted cookie-value is legal. Preserve quotes literally.
+        if not re.fullmatch(value_re, val) and not (
+            len(val) >= 2 and val[0] == val[-1] == '"' and re.fullmatch(value_re, val[1:-1])
+        ):
+            fail("INVALID_VALUE")
         if name in names:
-            raise Stop("Cookie 请求头含重复名称，请使用完整 Cookie JSON 格式。")
-        # RFC6265 cookie-octet, including '=' in values. Reject quotes, delimiters and whitespace.
-        if not re.fullmatch(r"[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]*", value):
-            raise Stop("Cookie 请求头含不支持的字符；请使用完整 Cookie JSON。")
-        names.add(name)
-        cookies.append({"name":name,"value":value,"url":HOME,"secure":True,"httpOnly":True,"expires":-1})
+            if names[name] != val:
+                fail("CONFLICTING_DUPLICATE")
+            continue
+        names[name] = val
+        cookies.append({"name":name,"value":val,"url":HOME,"secure":True,"httpOnly":True,"expires":-1})
     if not cookies:
-        raise Stop("Cookie 请求头格式不合法。")
+        fail("EMPTY")
     return cookies
 
 

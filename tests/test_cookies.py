@@ -41,6 +41,15 @@ class CookieTests(unittest.TestCase):
             self.assertTrue(all(c["url"] == "https://mp.toutiao.com/" and c["httpOnly"] and c["secure"] for c in cookies))
             self.assertEqual(read_cookies(make_file(p, {"cookie":"fixture_one=foo%20bar; fixture_two=abc=="})), cookies)
 
+    def test_devtools_label_wrap_and_duplicate(self):
+        self.assertEqual(len(cookies_from_header("cookie\nfixture_one=foo;\n fixture_two=bar")), 2)
+        self.assertEqual(len(cookies_from_header("Cookie: fixture_one=foo; fixture_one=foo")), 1)
+        self.assertEqual(cookies_from_header('Cookie: fixture_one="foo"')[0]["value"], '"foo"')
+        with self.assertRaisesRegex(Stop, "COOKIE_HEADER_CONFLICTING_DUPLICATE"):
+            cookies_from_header("a=one; a=two")
+        with self.assertRaisesRegex(Stop, "COOKIE_HEADER_MULTIPLE_LINES"):
+            cookies_from_header("Cookie: a=one\nAuthorization: unrelated")
+
     def test_header_rejects_injection_and_attributes(self):
         for bad in ("a=x; Domain=.example.com", "a=x" + chr(13) + chr(10) + "Cookie: b=y", "a=x; a=y", "{broken json}", "Set-Cookie: a=x", "a=x y"):
             with self.assertRaises(Stop):
@@ -110,6 +119,9 @@ class CookieBrowserTests(unittest.TestCase):
                 cookie = {**DUMMY, "expires": int(time.time()) + 3600}
                 p = make_file(Path(tmp) / "session.json", [cookie])
                 import_cookies(c, read_cookies(p))
+                import_cookies(c, cookies_from_header("Cookie: fixture_header=demo"))
+                self.assertTrue(any(x["name"] == "fixture_header" for x in c.cookies("https://mp.toutiao.com/")))
+                self.assertFalse(any(x["name"] == "fixture_header" for x in c.cookies("https://www.toutiao.com/")))
                 result = c.cookies("https://mp.toutiao.com/")
                 self.assertTrue(any(x["name"] == DUMMY["name"] and x["value"] == DUMMY["value"] for x in result))
             finally:

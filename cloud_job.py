@@ -186,6 +186,10 @@ def read_secret():
 def login_diagnostic(output):
     """Map only known, constant messages to safe summaries; never expose raw logs."""
     text = output.decode("utf-8", errors="replace") if isinstance(output, bytes) else str(output)
+    # Fixed header parser codes distinguish syntax, copy style and ambiguous duplicate names.
+    for code in ('NOT_TEXT','EMPTY','INVALID_CONTROL','MULTIPLE_LINES','INVALID_NAME_OR_ATTRIBUTE','INVALID_VALUE','CONFLICTING_DUPLICATE'):
+        if 'COOKIE_HEADER_' + code in text:
+            return 'COOKIE_HEADER_' + code
     known = [
         (("Cookie 文件不存在", "无法读取 Cookie JSON", "Cookie JSON 应为", "Cookie JSON 应包含", "Cookie 请求头", "无法读取 Cookie 文件", "Cookie 项缺少", "Cookie 内容格式", "Cookie 域名格式", "Cookie path 格式", "必须明确指定", "Cookie 不能同时包含", "Cookie 有效期格式", "Cookie 安全字段", "Cookie sameSite", "不支持分区 Cookie", "Cookie 文件含重复项"), "COOKIE_INVALID_FORMAT"),
         (("Cookie 文件包含非 toutiao.com 域", "仅接受头条官方 HTTPS Cookie URL"), "COOKIE_WRONG_DOMAIN"),
