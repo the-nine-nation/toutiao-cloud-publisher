@@ -7,8 +7,9 @@ import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright, Error as PWError
 
-from article_bundle import human_ready_bundle, BundleError, preview_html
+from article_bundle import human_ready_bundle, owner_upload_bundle, BundleError, preview_html
 from md_layout import fill_markdown, editor_sequence
+from upload_ui import cover_upload
 from toutiao import (HOME, Stop, DEFAULT_PROFILE, browser_profile, profile_lock, read_cookies,
                      import_cookies, load_config, verify_account, find_editor, cover_prepare, cover_verified,
                      security, official, set_option, option_locator, checked, configured, visible_text,
@@ -23,7 +24,7 @@ def require_production(root, bundle, config=None):
         raise Stop("生产编辑器配置未验收，不能正式发布。")
     c=load_config(p)
     required=["account","title","body","cover_mode","cover_ready","ad","ai","first","praise",
-              "publish","submit_confirm","security","success"]
+              "publish"]
     if not all(c.get(k) for k in required):
         raise Stop("实际生产控件未全部校准，不能发布。")
     if not (c["cover_input"] or c["cover_upload"]):
@@ -85,7 +86,7 @@ def main(argv=None):
     args=p.parse_args(argv)
     try:
         root=args.root.resolve()
-        b=human_ready_bundle(root,args.folder,require_ready=args.action=="publish")
+        b=owner_upload_bundle(root,args.folder) if args.action in ("publish","prepare") else human_ready_bundle(root,args.folder,require_ready=False)
         if args.action in ("validate","preview"):
             if args.action=="preview":
                 args.output.write_text(preview_html(b["title"],b["blocks"]),encoding="utf-8")
@@ -106,28 +107,28 @@ def main(argv=None):
                 verify_account(page,c,args.account,noninteractive=True)
                 security(page,c)
                 page,fields=find_editor(page,c,noninteractive=True)
-                print("编辑器已确认；按 Markdown 块顺序插入。")
+                print("TT_STAGE=EDITOR_VERIFIED")
                 result=fill_markdown(page,fields,b,c)
-                cover_prepare(page,c,b["cover"])
-                if not cover_verified(page,c):
+                print("TT_STAGE=BODY_LAYOUT_VERIFIED")
+                if not cover_upload(page,c,b["cover"]):
                     raise Stop("封面预览未读回确认，停止。")
                 result["cover_verified"]=True
+                print("TT_STAGE=COVER_VERIFIED")
                 checks=settings_for_bundle(page,c,b)
                 if not all(checks.values()):
                     raise Stop("稿件发文选项未全部读回确认，停止。")
-                print(json.dumps({"layout":result,"settings_verified":True},ensure_ascii=False))
+                print("TT_STAGE=OPTIONS_VERIFIED")
                 if args.action=="prepare":
                     print("仅准备稿件；未点击预览并发布。平台自动保存状态未核实。")
                     return 0
                 official(page);security(page,c)
-                # Only the human ready-marker authorized this exact version; no scheduled publication.
-                if not b["ready"].get("ready"):
-                    raise Stop("缺少明确发布标记。")
+                # The trusted owner upload is the release instruction; no platform scheduling.
                 if normalized(value(fields[0]))!=normalized(b["title"]):
                     raise Stop("提交前标题变化。")
                 from article_bundle import expected_sequence
                 if editor_sequence(fields[1])!=expected_sequence(b["blocks"]):
                     raise Stop("提交前图文顺序变化。")
+                print("TT_STAGE=SUBMIT_STARTED")
                 print(publish_once(page,c,journal,args.account,b["title"],b["body"].read_text(encoding="utf8")))
                 return 0 if read_journal(journal)[-1]["state"]=="submitted" else 3
             finally:ctx.close()

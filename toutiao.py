@@ -843,20 +843,22 @@ def publish_once(page, c, journal, account, title, body, actual_click=None):
     journal_save(journal, rows)
     security(page, c)
     # Only click further confirmation if explicitly configured and distinguish it.
-    if c["submit_confirm"]:
-        conf = configured(page, c, "submit_confirm")
-        if conf is not None:
-            if not conf.is_enabled():
-                raise Stop("提交确认不可用；记录保留，先查后台。")
-            conf.click(timeout=10000)
-    # A second unknown confirmation or security screen is never guessed or bypassed.
-    for _ in range(12):
-        security(page, c)
-        result = success_control()
+    clicked_confirm=False
+    # UI must actually render a unique confirmation control. The first click may
+    # directly submit; never click again if success is already visible.
+    for _ in range(40):
+        security(page,c)
+        result=success_control()
         if result is not None:
-            entry["state"] = "submitted"
-            journal_save(journal, rows)
+            entry["state"]="submitted"
+            journal_save(journal,rows)
             return "已看到提交成功反馈（仍需在作品管理确认审核及公开状态）。"
+        if c["submit_confirm"] and not clicked_confirm:
+            conf=configured(page,c,"submit_confirm")
+            if conf is not None and conf.is_enabled():
+                conf.click(timeout=10000)
+                clicked_confirm=True
+                print("TT_STAGE=FINAL_CONFIRM_CLICKED")
         time.sleep(.5)
     return "已点击发布，但平台最终状态未确认。请到作品管理查同一标题；不要再次提交。"
 

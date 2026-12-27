@@ -1,0 +1,65 @@
+{
+  "account": [
+    "div.auth-avator-name"
+  ],
+  "title": [
+    "div.editor-title.autofit-textarea-wrapper > textarea"
+  ],
+  "body": [
+    "div.ProseMirror[contenteditable=true]"
+  ],
+  "cover_mode": [
+    "div.article-cover label.byte-radio:has-text('单图')"
+  ],
+  "ad": [
+    "span.combine-tip-wrap > label.byte-radio.article-ad-radio"
+  ],
+  "ai": [
+    "label.byte-checkbox.checkbot-item.checkbox-with-tip:has-text('引用AI')"
+  ],
+  "first": [
+    "div.exclusive-checkbox-wraper > label.byte-checkbox.checkbot-item.checkbox-with-tip:has-text('头条首发')"
+  ],
+  "publish": [
+    "div.publish-footer.inline-editor button.byte-btn.byte-btn-primary.byte-btn-size-large:has-text('预览并发布')"
+  ],
+  "schedule": [
+    "div.publish-footer.inline-editor button:has-text('定时发布')"
+  ],
+  "inline_image_button": [
+    ".syl-toolbar-tool.image .syl-toolbar-button"
+  ],
+  "inline_image_input": [
+    "div.btn-upload-handle.upload-handler > input[type=file]",
+    "#upload-drag-input"
+  ],
+  "cover_input": [
+    "div.btn-upload-handle.upload-handler > input[type=file]",
+    "#upload-drag-input"
+  ],
+  "cover_ready": [
+    ".article-cover .article-cover-images img"
+  ],
+  "praise": [
+    "div.pgc-checkbox.praise.reward > span.combine-tip-wrap > label.byte-checkbox"
+  ],
+  "network": [
+    "span.byte-checkbox-group.group label.byte-checkbox.checkbot-item:has-text('取材网络')"
+  ],
+  "fiction": [
+    "label.byte-checkbox.checkbot-item.checkbox-with-tip:has-text('虚构演绎，故事经历')"
+  ],
+  "submit_confirm": [
+    "[role=dialog] button:text-is('确认发布')",
+    "[role=dialog] button:text-is('立即发布')",
+    ".byte-modal button:text-is('确认发布')",
+    ".byte-modal button:text-is('立即发布')"
+  ],
+  "success": [
+    "[role=status]:text-is('发布成功')",
+    "[role=alert]:text-is('发布成功')",
+    ".byte-message :text-is('发布成功')",
+    ".byte-message :text-is('提交成功')",
+    ".byte-message :text-is('已提交审核')"
+  ]
+}

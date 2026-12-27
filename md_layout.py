@@ -62,38 +62,15 @@ def inline_upload(page,body,c,path):
     toolbar=configured(page,c,"inline_image_button")
     if toolbar is None or not toolbar.is_enabled():
         raise Stop("正文图片按钮尚未唯一校准。未提交。")
+    from upload_ui import upload_file, await_upload
     before=len(ready_images(body))
     toolbar.click(timeout=5000)
-    # Dialog may let a user choose local file/input. Select only configured control.
-    input_selector=c["inline_image_input"]
-    loaded=False
-    for sel in input_selector:
-        loc=page.locator(sel)
-        if loc.count()==1 and loc.evaluate("(e)=>e.matches('input[type=file]')"):
-            loc.set_input_files(str(path),timeout=10000);loaded=True;break
-    if not loaded:
-        choose=configured(page,c,"inline_image_upload")
-        if choose is not None:
-            try:
-                with page.expect_file_chooser(timeout=6000) as fc:
-                    choose.click(timeout=5000)
-                fc.value.set_files(str(path),timeout=10000);loaded=True
-            except PWError:
-                pass
-    if not loaded:
-        raise Stop("正文图片上传控件未确认；没有退回批量堆图或远程链接。")
-    if c["inline_image_confirm"]:
-        confirm=configured(page,c,"inline_image_confirm")
-        if confirm is None or not confirm.is_enabled():raise Stop("图片确认控件未确认。")
-        confirm.click(timeout=10000)
-    for _ in range(30):
-        security(page,c)
+    upload_file(page,c,path,c["inline_image_input"])
+    def done():
         ims=ready_images(body)
-        if len(ims)==before+1 and ims[-1]["loaded"] and ims[-1]["src_kind"]=="https":
-            return
         if len(ims)>before+1:raise Stop("正文图片新增数量不一致。停止。")
-        time.sleep(.5)
-    raise Stop("正文图片上传没有获得可读回确认（包括未完成的本地预览）；不重复上传。")
+        return len(ims)==before+1 and ims[-1]["loaded"] and ims[-1]["src_kind"]=="https"
+    await_upload(page,c,done)
 
 
 def fill_markdown(page,fields,bundle,c,upload=inline_upload):

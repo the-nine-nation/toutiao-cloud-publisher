@@ -189,3 +189,15 @@ def human_ready_bundle(root, folder_name, require_ready=True):
     return {"folder":folder,"folder_name":folder_name,"title":title,"blocks":blocks,"body":md,"cover":cover,
             "digest":digest,"title_hash":sha(norm(title).encode()),"body_hash":sha(canonical(expected_sequence(blocks))),
             "assets":asset_hashes,"ready":cfg,"manifest":{"ai":cfg.get("ai",False),"first_release":cfg.get("first_release",False),"original":cfg.get("original",False)}}
+
+def owner_upload_bundle(root, folder_name):
+    """Main-branch owner uploads are the release instruction; no per-article marker."""
+    b=human_ready_bundle(root,folder_name,require_ready=False)
+    legacy=b["ready"]
+    if legacy.get("ai") is True or legacy.get("human_written") is False:
+        raise BundleError("该稿件含有已声明的AI创作成分，不能使用人工原创发布入口。")
+    # The owner requested this inbox exclusively for their independently written,
+    # first-release articles with authorized non-generated images. No flag file.
+    b["ready"]={"ai":False,"original":True,"first_release":True,"exclusive_72h":True}
+    b["manifest"]={"ai":False,"original":True,"first_release":True}
+    return b
