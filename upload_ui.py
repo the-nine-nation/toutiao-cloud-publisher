@@ -131,7 +131,11 @@ def await_upload(page,c,verified,confirm_names=("确定","确认","完成","插�
 def cover_upload(page,c,cover):
     mode=configured(page,c,"cover_mode")
     if mode is None:raise Stop("封面模式不可确认。")
-    mode.click(timeout=5000)
+    from toutiao import checked
+    mode.scroll_into_view_if_needed(timeout=10000)
+    if checked(mode) is not True:
+        mode.click(timeout=10000)
+    print("TT_STAGE=COVER_MODE_SINGLE")
     add=page.locator(".article-cover .article-cover-add")
     if add.count()!=1 or not add.is_visible():
         # Single-image mode may automatically populate the cover from the body.
@@ -139,7 +143,10 @@ def cover_upload(page,c,cover):
         # never accept the automatically chosen image as the requested cover.
         selected=page.locator(".article-cover .article-cover-img-wrap")
         if selected.count()==1 and selected.is_visible():
-            selected.hover(timeout=5000)
+            selected.scroll_into_view_if_needed(timeout=10000)
+            print("TT_STAGE=COVER_EXISTING_THUMBNAIL")
+            selected.hover(timeout=10000)
+            print("TT_STAGE=COVER_THUMBNAIL_HOVERED")
             menu=selected.locator(".article-cover-img-menu")
             add=menu if menu.count()==1 and menu.is_visible() else selected
     if add.count()!=1 or not add.is_visible():
@@ -154,7 +161,9 @@ def cover_upload(page,c,cover):
         raise Stop("单图封面添加控件不可确认。")
     existing=page.locator(".article-cover .article-cover-images img")
     old_url=existing.first.evaluate("e=>e.currentSrc||e.src") if existing.count()==1 else ""
-    add.click(timeout=5000)
+    add.scroll_into_view_if_needed(timeout=10000)
+    add.click(timeout=10000)
+    print("TT_STAGE=COVER_EDIT_CLICKED")
     upload_file(page,c,cover,c["cover_input"])
     cache={}
     def done():
