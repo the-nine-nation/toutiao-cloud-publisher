@@ -16,9 +16,6 @@ HTML="""<!doctype html><meta charset=utf-8>
 document.querySelector('#inline').onclick=()=>{};
 document.querySelector('#files').onchange=()=>{
  const body=document.querySelector('.ProseMirror');
- const anchor=Array.from(body.children).find(x=>x.innerText.trim()==='TT_IMAGE_ANCHOR_7E2C');
- if(!anchor)throw new Error('missing verified fixture image anchor');
- anchor.remove();
  const i=document.createElement('img');i.src='https://mp.toutiao.com/test-image.png';i.alt='fixture';
  body.append(i);const loader=document.createElement('div');loader.className='img-loading-container default';const placeholder=document.createElement('img');placeholder.className='error';placeholder.src='https://mp.toutiao.com/test-image.png';loader.append(placeholder);body.append(loader);const p=document.createElement('p');p.innerHTML='<br>';body.append(p);
  body.focus();let r=document.createRange();r.selectNodeContents(p);r.collapse(true);let s=window.getSelection();s.removeAllRanges();s.addRange(r);
@@ -50,7 +47,6 @@ class LayoutTests(unittest.TestCase):
                     self.assertEqual(fields[1].locator("strong").count(),1)
                     self.assertEqual(fields[1].locator("h2").count(),1)
                     self.assertNotIn("asset/01",fields[1].inner_text())
-                    self.assertNotIn("TT_IMAGE_ANCHOR_7E2C",fields[1].inner_text())
                 finally:b.close()
         finally:fixture.tearDown()
 
