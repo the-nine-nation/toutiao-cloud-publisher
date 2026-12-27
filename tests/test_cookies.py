@@ -45,13 +45,15 @@ class CookieTests(unittest.TestCase):
         self.assertEqual(len(cookies_from_header("cookie\nfixture_one=foo;\n fixture_two=bar")), 2)
         self.assertEqual(len(cookies_from_header("Cookie: fixture_one=foo; fixture_one=foo")), 1)
         self.assertEqual(cookies_from_header('Cookie: fixture_one="foo"')[0]["value"], '"foo"')
+        self.assertEqual(cookies_from_header('cookie: fixture_legacy={"name":"a b","count":2}')[0]["value"], '{"name":"a b","count":2}')
+        self.assertEqual(cookies_from_header("cookie: fixture_legacy=a b,c")[0]["value"], "a b,c")
         with self.assertRaisesRegex(Stop, "COOKIE_HEADER_CONFLICTING_DUPLICATE"):
             cookies_from_header("a=one; a=two")
         with self.assertRaisesRegex(Stop, "COOKIE_HEADER_MULTIPLE_LINES"):
             cookies_from_header("Cookie: a=one\nAuthorization: unrelated")
 
     def test_header_rejects_injection_and_attributes(self):
-        for bad in ("a=x; Domain=.example.com", "a=x" + chr(13) + chr(10) + "Cookie: b=y", "a=x; a=y", "{broken json}", "Set-Cookie: a=x", "a=x y"):
+        for bad in ("a=x; Domain=.example.com", "a=x" + chr(13) + chr(10) + "Cookie: b=y", "a=x; a=y", "{broken json}", "Set-Cookie: a=x", "a=x" + chr(9) + "y"):
             with self.assertRaises(Stop):
                 cookies_from_header(bad)
 

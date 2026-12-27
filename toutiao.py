@@ -121,15 +121,14 @@ def cookies_from_header(raw):
     cookies = []
     names = {}
     attrs = {"domain", "path", "expires", "max-age", "secure", "httponly", "samesite", "partitioned"}
-    value_re = r"[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]*"
     for part in pairs:
         name, sep, val = part.strip().partition("=")
         if not sep or not re.fullmatch(r"[!#$%&'*+.^_\x60|~0-9A-Za-z-]+", name) or name.lower() in attrs:
             fail("INVALID_NAME_OR_ATTRIBUTE")
-        # RFC6265 quoted cookie-value is legal. Preserve quotes literally.
-        if not re.fullmatch(value_re, val) and not (
-            len(val) >= 2 and val[0] == val[-1] == '"' and re.fullmatch(value_re, val[1:-1])
-        ):
+        # Modern browsers accept some legacy non-RFC values. Keep the exact
+        # printable value; the browser alone decides whether it is accepted.
+        # Never accept control characters or broaden the cookie host.
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in val):
             fail("INVALID_VALUE")
         if name in names:
             if names[name] != val:
