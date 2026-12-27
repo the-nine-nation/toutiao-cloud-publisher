@@ -1,0 +1,55 @@
+name: Publish exactly one reviewed article
+on:
+  workflow_dispatch:
+    inputs:
+      article_date:
+        description: 'Article date in China (YYYY-MM-DD)'
+        required: true
+        type: string
+      review_sha256:
+        description: 'SHA-256 of the exact reviewed title, text, cover, and manifest'
+        required: true
+        type: string
+      checked_duplicates:
+        description: 'I reviewed this exact bundle and checked Toutiao works for duplicates'
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: toutiao-live-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    # Deliberately disabled until site selectors and live login are verified.
+    if: github.ref == 'refs/heads/main' && vars.ENABLE_PUBLISH == 'true' && inputs.checked_duplicates
+    permissions:
+      contents: write # Only the durable publish ledger needs write access.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Validate approved bundle and install
+        env:
+          ARTICLE_DATE: ${{ inputs.article_date }}
+          REVIEW_SHA: ${{ inputs.review_sha256 }}
+        run: |
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+          actual="$(python cloud_job.py review --date "$ARTICLE_DATE")"
+          test "$actual" = "$REVIEW_SHA"
+      - name: Attempt once and persist state
+        env:
+          TOUTIAO_COOKIES_JSON: ${{ secrets.TOUTIAO_COOKIES_JSON }}
+          TOUTIAO_ACCOUNT: ${{ vars.TOUTIAO_ACCOUNT }}
+          ENABLE_PUBLISH: ${{ vars.ENABLE_PUBLISH }}
+          GH_TOKEN: ${{ github.token }}
+          ARTICLE_DATE: ${{ inputs.article_date }}
+          REVIEW_SHA: ${{ inputs.review_sha256 }}
+        run: python cloud_job.py publish --date "$ARTICLE_DATE" --approval-sha256 "$REVIEW_SHA" --confirm-duplicates

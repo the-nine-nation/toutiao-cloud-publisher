@@ -1,0 +1,110 @@
+"""No real credentials: use synthetic cookie values in offline browser tests."""
+import json
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+from playwright.sync_api import Error as PWError, sync_playwright
+from toutiao import Stop, import_cookies, read_cookies, main, browser_profile
+
+DUMMY = {"name": "fixture_session", "value": "synthetic-demo-only", "domain": ".toutiao.com",
+         "path": "/", "secure": True, "httpOnly": True, "sameSite": "lax"}
+
+
+def make_file(path, payload):
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    if os.name == "posix":
+        path.chmod(0o600)
+    return path
+
+
+class CookieTests(unittest.TestCase):
+    def test_format_array_and_storage_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "cookies.json"
+            c = read_cookies(make_file(p, [DUMMY]))
+            self.assertEqual(c[0]["sameSite"], "Lax")
+            self.assertEqual(c, read_cookies(make_file(p, {"cookies": [DUMMY], "origins": []})))
+
+    def test_reject_other_domain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "cookies.json"
+            with self.assertRaisesRegex(Stop, "非 toutiao.com"):
+                read_cookies(make_file(p, [{**DUMMY, "domain": ".evil-toutiao.com"}]))
+
+    def test_reject_expired_and_duplicate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "cookies.json"
+            with self.assertRaisesRegex(Stop, "过期"):
+                read_cookies(make_file(p, [{**DUMMY, "expirationDate": time.time() - 100}]))
+            with self.assertRaisesRegex(Stop, "重复"):
+                read_cookies(make_file(p, [DUMMY, DUMMY]))
+
+    @unittest.skipIf(os.name != "posix", "POSIX permissions")
+    def test_insecure_permissions_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = make_file(Path(tmp) / "cookies.json", [DUMMY])
+            p.chmod(0o644)
+            with self.assertRaisesRegex(Stop, "权限过宽"):
+                read_cookies(p)
+
+    def test_error_redaction(self):
+        ctx = MagicMock()
+        ctx.add_cookies.side_effect = PWError("synthetic-demo-only should never appear")
+        with self.assertRaises(Stop) as exc:
+            import_cookies(ctx, [DUMMY])
+        self.assertNotIn(DUMMY["value"], str(exc.exception))
+
+    def test_cookie_mode_isolated_and_reusable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp) / "profile"
+            profile.mkdir()
+            (profile / "existing").write_text("fixture")
+            with browser_profile(profile, True) as first:
+                self.assertNotEqual(first, profile)
+                self.assertEqual(list(first.iterdir()), [])
+            self.assertFalse(first.exists())
+            with browser_profile(profile, True) as second:
+                self.assertNotEqual(first, second)
+                self.assertEqual(list(second.iterdir()), [])
+            self.assertTrue((profile / "existing").exists())
+            self.assertFalse(second.exists())
+
+    def test_headless_login_requires_check(self):
+        with patch("toutiao.sync_playwright") as launch:
+            self.assertEqual(main(["--headless", "login"]), 2)
+        launch.assert_not_called()
+
+
+class CookieBrowserTests(unittest.TestCase):
+    def test_synthetic_cookie_in_persistent_headless_context(self):
+        with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+            opts = {"headless": True}
+            if os.getenv("TEST_CHROMIUM"):
+                opts["executable_path"] = os.environ["TEST_CHROMIUM"]
+            elif os.getenv("TEST_BROWSER_CHANNEL"):
+                opts["channel"] = os.environ["TEST_BROWSER_CHANNEL"]
+            profile = Path(tmp) / "profile"
+            c = pw.chromium.launch_persistent_context(str(profile), **opts)
+            try:
+                cookie = {**DUMMY, "expires": int(time.time()) + 3600}
+                p = make_file(Path(tmp) / "session.json", [cookie])
+                import_cookies(c, read_cookies(p))
+                result = c.cookies("https://mp.toutiao.com/")
+                self.assertTrue(any(x["name"] == DUMMY["name"] and x["value"] == DUMMY["value"] for x in result))
+            finally:
+                c.close()
+            # Persisted browser profile reopens with the synthetic cookie; no network request.
+            c = pw.chromium.launch_persistent_context(str(profile), **opts)
+            try:
+                result = c.cookies("https://mp.toutiao.com/")
+                self.assertTrue(any(x["name"] == DUMMY["name"] and x["value"] == DUMMY["value"] for x in result))
+            finally:
+                c.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

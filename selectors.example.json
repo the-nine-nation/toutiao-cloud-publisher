@@ -1,0 +1,21 @@
+{
+  "article_entry": [],
+  "account": [],
+  "title": ["textarea[placeholder*=\"标题\"]", "input[placeholder*=\"标题\"]"],
+  "body": [".ProseMirror[contenteditable=\"true\"]", ".tiptap[contenteditable=\"true\"]", "[contenteditable=\"true\"][role=\"textbox\"]", "[contenteditable=\"true\"]"],
+  "cover_mode": [],
+  "cover_input": [],
+  "cover_upload": [],
+  "cover_confirm": [],
+  "cover_ready": [],
+  "ai": [],
+  "ad": [],
+  "first": [],
+  "original": [],
+  "schedule": [],
+  "sync": [],
+  "publish": [],
+  "submit_confirm": [],
+  "success": [],
+  "security": []
+}
