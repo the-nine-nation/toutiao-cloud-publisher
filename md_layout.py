@@ -118,9 +118,20 @@ def fill_markdown(page,fields,bundle,c,upload=inline_upload):
                 if observed!=before and observed==missing:
                     slot=body.locator(":scope > p:has(+ div:has(img)):not(:has(img))").last
                     if slot.count()!=1 or not slot.evaluate("e=>!e.innerText.trim() && !e.querySelector('img') && !!e.nextElementSibling?.querySelector('img')"):
+                        print("TT_STAGE=RESTORE_SLOT_UNVERIFIED")
                         raise Stop("插图导致上一段缺失，但未找到可核实的还原位置，停止。")
-                    slot.click(timeout=5000)
-                    if not slot.evaluate("e=>{const s=window.getSelection();return !!(s?.isCollapsed && e.contains(s.anchorNode));}"):
+                    # Set only the browser's standard DOM caret in the verified
+                    # empty paragraph. No ProseMirror internals or content mutation.
+                    if not slot.evaluate("""e=>{
+                      const root=e.parentElement;
+                      root.focus();
+                      const range=document.createRange();
+                      range.selectNodeContents(e);range.collapse(true);
+                      const sel=window.getSelection();
+                      sel.removeAllRanges();sel.addRange(range);
+                      return sel.isCollapsed && e.contains(sel.anchorNode);
+                    }"""):
+                        print("TT_STAGE=RESTORE_CARET_UNVERIFIED")
                         raise Stop("插图后还原段落光标未确认，停止。")
                     paste_html_block(page,body,expected[-1])
                     print("TT_STAGE=PREVIOUS_PARAGRAPH_RESTORED")
