@@ -659,6 +659,15 @@ def inspect_test_publication(page,c,account):
     nav=unique([page.get_by_role("link",name="作品管理",exact=True),page.get_by_role("button",name="作品管理",exact=True),page.get_by_text("作品管理",exact=True),page.get_by_role("link",name="内容管理",exact=True),page.get_by_text("内容管理",exact=True)])
     if nav is not None:
         nav.click(timeout=5000);result["navigation_found"]=True
+    search=page.get_by_placeholder("搜索关键词",exact=True)
+    result["search_used"]=False
+    for _ in range(15):
+        if search.count()==1 and search.is_visible():
+            search.fill("少用社交媒体",timeout=5000)
+            search.press("Enter",timeout=5000)
+            result["search_used"]=True
+            break
+        time.sleep(.3)
     for _ in range(20):
         official(page);security(page,c)
         q=page.get_by_text(target_title,exact=True)
