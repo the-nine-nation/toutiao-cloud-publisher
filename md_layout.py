@@ -116,10 +116,21 @@ def fill_markdown(page,fields,bundle,c,upload=inline_upload):
                 missing=expected_sequence(expected[:-1]+[block])
                 observed=editor_sequence(body)
                 if observed!=before and observed==missing:
-                    slot=body.locator(":scope > p:has(+ div:has(img)):not(:has(img))").last
-                    if slot.count()!=1 or not slot.evaluate("e=>!e.innerText.trim() && !e.querySelector('img') && !!e.nextElementSibling?.querySelector('img')"):
+                    candidate=body.evaluate("""e=>{
+                      const kids=Array.from(e.children);
+                      const images=kids.map((x,i)=>x.querySelector('img:not(.img-loading-container img)')?i:-1).filter(i=>i>=0);
+                      const last=images.at(-1),p=kids[last-1];
+                      return {index:(p && p.tagName==='P' && !p.innerText.trim() && !p.querySelector('img'))?last-1:-1,
+                              count:kids.length,image_index:last??-1,previous_tag:p?.tagName||'',previous_length:(p?.innerText||'').trim().length};
+                    }""")
+                    print("TT_UPLOAD_UI_JSON="+__import__("json").dumps({"restore_slot":candidate}))
+                    if candidate["index"]<0:
                         print("TT_STAGE=RESTORE_SLOT_UNVERIFIED")
                         raise Stop("插图导致上一段缺失，但未找到可核实的还原位置，停止。")
+                    slot=body.locator(":scope > *").nth(candidate["index"])
+                    if slot.count()!=1 or not slot.evaluate("e=>e.tagName==='P' && !e.innerText.trim() && !e.querySelector('img')"):
+                        print("TT_STAGE=RESTORE_LOCATOR_UNVERIFIED")
+                        raise Stop("插图后还原段落定位不一致，停止。")
                     # Set only the browser's standard DOM caret in the verified
                     # empty paragraph. No ProseMirror internals or content mutation.
                     if not slot.evaluate("""e=>{
