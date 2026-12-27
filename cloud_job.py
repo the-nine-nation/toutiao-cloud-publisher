@@ -235,15 +235,15 @@ def run_browser(action, root, cookie, account, article=None, config=None):
         try:
             result = subprocess.run(args, cwd=root, env=env, capture_output=True, timeout=180)
         except (OSError, subprocess.TimeoutExpired):
-            if action in ('check-login','inspect-editor','calibrate-draft','inspect-test-draft'):
+            if action in ('check-login','inspect-editor','calibrate-draft','inspect-test-draft','inspect-test-publication'):
                 print('AUTH_DIAGNOSTIC=RUNNER_TIMEOUT_OR_LAUNCH_ERROR')
             return 3
         # Only the fixed classification is emitted; never copy raw browser output or credentials.
-        if action in ('check-login','inspect-editor','calibrate-draft','inspect-test-draft'):
+        if action in ('check-login','inspect-editor','calibrate-draft','inspect-test-draft','inspect-test-publication'):
             diagnostic = 'ACCOUNT_VERIFIED' if result.returncode == 0 else login_diagnostic(result.stdout + b'\n' + result.stderr)
             print('AUTH_DIAGNOSTIC=' + diagnostic)
-        if action in ('inspect-editor','calibrate-draft','inspect-test-draft') and result.returncode == 0:
-            marker = {'inspect-editor':'TT_INSPECT_JSON=','calibrate-draft':'TT_DRAFT_JSON=','inspect-test-draft':'TT_EXISTING_DRAFT_JSON='}[action]
+        if action in ('inspect-editor','calibrate-draft','inspect-test-draft','inspect-test-publication') and result.returncode == 0:
+            marker = {'inspect-editor':'TT_INSPECT_JSON=','calibrate-draft':'TT_DRAFT_JSON=','inspect-test-draft':'TT_EXISTING_DRAFT_JSON=','inspect-test-publication':'TT_PUBLICATION_JSON='}[action]
             for line in result.stdout.decode('utf-8',errors='replace').splitlines():
                 if line.startswith(marker):
                     try:
@@ -289,6 +289,7 @@ def main(argv=None, root=ROOT):
     review = sub.add_parser("review", help="计算稿件审核摘要（只读）")
     review.add_argument("--date", required=True)
     sub.add_parser("check-login", help="云端只读认证检查")
+    sub.add_parser("inspect-test-publication", help="只读核对用户测试文章状态")
     sub.add_parser("inspect-editor", help="只读获取编辑器控件元数据，不填写不发布")
     sub.add_parser("calibrate-draft", help="只写一次测试草稿，不发布")
     sub.add_parser("inspect-test-draft", help="仅查看已有测试草稿")
@@ -315,7 +316,7 @@ def main(argv=None, root=ROOT):
             status=run_browser("calibrate-draft",root,cookie,account,config=config)
             print("测试草稿回读检查完成；未点击发布。" if status==0 else "测试草稿结果未确认；可能自动保存，请不要重复创建。")
             return status
-        if args.action in ("check-login","inspect-editor","inspect-test-draft"):
+        if args.action in ("check-login","inspect-editor","inspect-test-draft","inspect-test-publication"):
             cookie,account = read_secret()
             config = root / ("selectors.calibration.json" if args.action=="inspect-test-draft" else "selectors.production.json")
             status = run_browser(args.action,root,cookie,account,config=config if config.exists() else None)

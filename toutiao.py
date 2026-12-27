@@ -622,6 +622,42 @@ def inspect_test_draft(page,c,account):
     return report
 
 
+def inspect_test_publication(page,c,account):
+    """Read only the owner-approved essay's visible status, never other works."""
+    official(page);security(page,c)
+    target_title="少用社交媒体，多修本心"
+    result={"navigation_found":False,"title_matches":0,"status_candidates":[],"links":[]}
+    nav=unique([page.get_by_role("link",name="作品管理",exact=True),page.get_by_role("button",name="作品管理",exact=True),page.get_by_text("作品管理",exact=True),page.get_by_role("link",name="内容管理",exact=True),page.get_by_text("内容管理",exact=True)])
+    if nav is not None:
+        nav.click(timeout=5000);result["navigation_found"]=True
+    for _ in range(20):
+        official(page);security(page,c)
+        q=page.get_by_text(target_title,exact=True)
+        visible=[q.nth(i) for i in range(q.count()) if q.nth(i).is_visible()]
+        if visible:
+            result["title_matches"]=len(visible)
+            for el in visible[:3]:
+                info=el.evaluate(r"""e => {
+                    const labels=['已发布','发布成功','审核中','待审核','审核通过','未通过','审核未通过','审核不通过','已撤回','草稿','仅自己可见','正常','首发'];
+                    const flags=[];
+                    let p=e;
+                    for(let i=0;i<5&&p;i++,p=p.parentElement){
+                      const matches=Array.from(p.querySelectorAll('span,div,a,label')).map(x=>(x.innerText||'').trim()).filter(t=>labels.includes(t));
+                      if(matches.length){flags.push(...new Set(matches));break;}
+                    }
+                    const href=e.closest('a')?.href||null;
+                    return {flags,href};
+                }""")
+                result["status_candidates"].extend(info["flags"])
+                href=info["href"]
+                if href and urlparse(href).scheme=="https" and urlparse(href).hostname in ("www.toutiao.com","toutiao.com","mp.toutiao.com"):
+                    result["links"].append(href.split("?")[0].split("#")[0])
+            break
+        time.sleep(.5)
+    result["status_candidates"]=sorted(set(result["status_candidates"]))
+    return result
+
+
 def value(loc):
     return loc.evaluate("(e) => e.matches('input,textarea') ? e.value : e.innerText")
 
@@ -881,6 +917,8 @@ def parse_args(argv=None):
     inspect.add_argument("--account", required=True)
     calibration = sub.add_parser("calibrate-draft", help="仅填写一次标记勿发布的测试草稿并读回")
     calibration.add_argument("--account", required=True)
+    pub_probe=sub.add_parser("inspect-test-publication", help="只读核查用户测试文章状态")
+    pub_probe.add_argument("--account",required=True)
     draft_probe = sub.add_parser("inspect-test-draft", help="只读查找唯一的测试草稿，不再新建")
     draft_probe.add_argument("--account", required=True)
     for name in ("prepare", "publish"):
@@ -937,7 +975,7 @@ def main(argv=None):
                 if cookies is not None:
                     import_cookies(context, cookies)
                 page.goto(HOME, wait_until="domcontentloaded", timeout=45000)
-                if a.action in ("check-login", "inspect-editor", "calibrate-draft", "inspect-test-draft"):
+                if a.action in ("check-login", "inspect-editor", "calibrate-draft", "inspect-test-draft", "inspect-test-publication"):
                     # Give the normal SPA redirect/initial account display a bounded wait.
                     for _ in range(10):
                         try:
@@ -962,6 +1000,8 @@ def main(argv=None):
                     if a.action == "calibrate-draft":
                         metadata = calibrate_test_draft(page,c,a.account)
                         print("TT_DRAFT_JSON=" + json.dumps(metadata,ensure_ascii=False))
+                    if a.action == "inspect-test-publication":
+                        print("TT_PUBLICATION_JSON="+json.dumps(inspect_test_publication(page,c,a.account),ensure_ascii=False))
                     if a.action == "inspect-test-draft":
                         metadata = inspect_test_draft(page,c,a.account)
                         print("TT_EXISTING_DRAFT_JSON=" + json.dumps(metadata,ensure_ascii=False))

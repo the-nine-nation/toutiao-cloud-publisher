@@ -60,13 +60,21 @@ def await_upload(page,c,verified,confirm_names=("确定","确认","完成","插�
         if verified():return
         # Confirm button observed on the real platform after upload. Exact
         # scope and exact visible text are necessary; no generic submit button.
-        direct=page.locator(".upload-image-panel .footer .confirm-btns button:text-is('确定')")
+        direct=page.locator('.upload-image-panel:visible .footer .confirm-btns').get_by_role('button',name='确定',exact=True)
         if direct.count()==1 and direct.is_visible() and direct.is_enabled() and "upload_confirm" not in clicked:
             clicked.add("upload_confirm")
             direct.click(timeout=5000)
             print("TT_STAGE=IMAGE_DIALOG_CONFIRMED")
             time.sleep(.5)
             continue
+        if direct.count()==1 and direct.is_visible() and not direct.is_enabled() and "upload_select" not in clicked:
+            thumb=page.locator(".upload-image-panel:visible .upload-image-wrapper img")
+            if thumb.count()==1 and thumb.is_visible() and thumb.evaluate("(e)=>e.complete && e.naturalWidth>0"):
+                clicked.add("upload_select")
+                thumb.click(timeout=5000)
+                print("TT_STAGE=IMAGE_THUMBNAIL_SELECTED")
+                time.sleep(.5)
+                continue
         scope=upload_scope(page)
         if scope is not None:
             btn=visible_exact_button(page,confirm_names,scope)
@@ -89,6 +97,8 @@ def await_upload(page,c,verified,confirm_names=("确定","确认","完成","插�
         time.sleep(.5)
     # Only safe control names and counts for next calibration, not user text or URLs.
     print("TT_STAGE=IMAGE_CONFIRMATION_UNVERIFIED")
+    qs=page.locator(".upload-image-panel:visible .footer .confirm-btns").get_by_role("button",name="确定",exact=True)
+    print("TT_UPLOAD_UI_JSON="+json.dumps({"confirm_count":qs.count(),"confirm_visible":[qs.nth(i).is_visible() for i in range(qs.count())],"confirm_enabled":[qs.nth(i).is_enabled() for i in range(qs.count())]}))
     probe=page.evaluate(r"""() => {
       const safe=x=>/^[A-Za-z0-9_:-]{1,80}$/.test(x);
       const visible=e=>!!(e.getClientRects().length && getComputedStyle(e).visibility!=='hidden');
@@ -100,7 +110,9 @@ def await_upload(page,c,verified,confirm_names=("确定","确认","完成","插�
         const label=(txt.length<=30 && /^(?:上传|插入|确定|确认|完成|选择|使用|添加|返回|取消|关闭|预览|发布|保存|已选|下一步|裁剪|选中|重新|继续|本地)/.test(txt))?txt:null;
         if(out.length<100 && (label || tag==='input' || tag==='button' || cls(e).some(x=>/dialog|modal|upload|crop/.test(x))))out.push({tag,classes:cls(e),label,disabled:!!e.disabled,parent:cls(e.parentElement),grandparent:cls(e.parentElement?.parentElement)});
       }
-      return {controls:out,image_count:document.querySelectorAll('.ProseMirror img').length};
+      const panel=document.querySelector('.upload-image-panel');
+      const thumbs=panel?Array.from(panel.querySelectorAll('.upload-image-wrapper *, img')).filter(visible).slice(0,40).map(e=>({tag:e.tagName.toLowerCase(),classes:cls(e),parent:cls(e.parentElement),image_loaded:e.tagName==='IMG'?e.complete&&e.naturalWidth>0:null,aria_disabled:e.getAttribute('aria-disabled'),aria_checked:e.getAttribute('aria-checked')})):[];
+      return {controls:out,thumbs,image_count:document.querySelectorAll('.ProseMirror img').length};
     }""")
     print("TT_UPLOAD_UI_JSON="+json.dumps(probe,ensure_ascii=False))
     raise Stop("图片没有获得上传完成和可读回确认，停止。")

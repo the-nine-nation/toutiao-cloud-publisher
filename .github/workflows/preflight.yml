@@ -29,6 +29,6 @@ jobs:
         run: |
           request=check-login
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            request="$(python -c 'import json; r=json.load(open("state/preflight-request.json")).get("request"); print(r if r in ("inspect-editor","inspect-test-draft") else "check-login")')"
+            request="$(python -c 'import json; r=json.load(open("state/preflight-request.json")).get("request"); print(r if r in ("inspect-editor","inspect-test-draft","inspect-test-publication") else "check-login")')"
           fi
           python cloud_job.py "$request"
