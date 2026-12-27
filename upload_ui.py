@@ -133,7 +133,16 @@ def cover_upload(page,c,cover):
     if mode is None:raise Stop("封面模式不可确认。")
     mode.click(timeout=5000)
     add=page.locator(".article-cover .article-cover-add")
-    if add.count()!=1 or not add.is_visible():raise Stop("单图封面添加控件不可确认。")
+    if add.count()!=1 or not add.is_visible():
+        scopes=page.locator(".article-cover")
+        if scopes.count()==1:
+            metadata=scopes.evaluate("""e=>Array.from(e.querySelectorAll('button,label,div,img,input,span')).filter(x=>x.getBoundingClientRect().width>0 && x.getBoundingClientRect().height>0).slice(0,100).map(x=>({
+              tag:x.tagName,classes:Array.from(x.classList).slice(0,8),role:x.getAttribute('role'),
+              text:['单图','三图','无封面','选择封面','添加封面','更换封面','编辑封面','修改封面','换一张','上传图片','设置封面','重新上传','添加图片'].includes((x.innerText||'').trim())?(x.innerText||'').trim():'',
+              img_count:x.querySelectorAll('img').length,kind:x.tagName==='IMG'?(x.currentSrc.startsWith('https://')?'https':'other'):'',button:x.matches('button,[role=button]')
+            }))""")
+            print("TT_UPLOAD_UI_JSON="+json.dumps({"phase":"cover_controls","controls":metadata},ensure_ascii=False))
+        raise Stop("单图封面添加控件不可确认。")
     add.click(timeout=5000)
     upload_file(page,c,cover,c["cover_input"])
     cache={}
