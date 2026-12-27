@@ -508,7 +508,32 @@ def inspect_editor_readonly(page, c, account):
       const groups=Array.from(document.querySelectorAll('.syl-toolbar-tool,[role=toolbar],.syl-toolbar')).filter(visible).slice(0,60);
       return groups.map(g=>({group:shape(g),parent:shape(g.parentElement),items:Array.from(g.querySelectorAll('button,[role=button],a,[class*=item],[class*=Item],[class*=icon],[class*=Icon]')).filter(visible).slice(0,45).map(x=>({item:shape(x),parent:shape(x.parentElement)}))}));
     }""")
-    return {"editor_recognized":recognized,"dashboard_controls":dashboard,"editor_controls":inspect_controls(editor,account),"toolbar_structure":toolbar}
+    before = inspect_controls(editor,account)
+    steps = {}
+    if recognized:
+        def structural():
+            return editor.evaluate(r"""() => {
+              const safe=x=>/^[A-Za-z0-9_:-]{1,80}$/.test(x);
+              const visible=e=>!!(e.getClientRects().length && getComputedStyle(e).visibility!=='hidden');
+              const shape=e=>({tag:e.tagName.toLowerCase(),classes:Array.from(e.classList||[]).filter(safe).slice(0,8),type:e.getAttribute('type')||null,
+                parent_classes:Array.from(e.parentElement?.classList||[]).filter(safe).slice(0,8),visible:visible(e)});
+              const root=document.querySelector('.article-cover');
+              const dialogs=Array.from(document.querySelectorAll('[role=dialog],.byte-modal,[class*=modal-content],[class*=dialog-content]')).filter(visible);
+              return {cover:root?Array.from(root.querySelectorAll('div,label,button,input,img,span')).slice(0,80).map(shape):[],
+                dialog:dialogs.flatMap(x=>[shape(x),...Array.from(x.querySelectorAll('button,input,label,div,a')).slice(0,90).map(shape)]),
+                file_inputs:Array.from(document.querySelectorAll('input[type=file]')).map(shape)};
+            }""")
+        mode=editor.locator("div.article-cover label.byte-radio").filter(has_text="单图")
+        if mode.count()==1 and mode.is_visible():
+            mode.click(timeout=4000)
+            editor.wait_for_timeout(600)
+            steps["single_cover"]={"structure":structural(),"controls":inspect_controls(editor,account)}
+        image=editor.locator(".syl-toolbar-tool.image .syl-toolbar-button")
+        if image.count()==1 and image.is_visible():
+            image.click(timeout=4000)
+            editor.wait_for_timeout(700)
+            steps["image_dialog"]={"structure":structural(),"controls":inspect_controls(editor,account)}
+    return {"editor_recognized":recognized,"dashboard_controls":dashboard,"editor_controls":before,"toolbar_structure":toolbar,"upload_probe":steps}
 
 
 
