@@ -183,6 +183,27 @@ def read_secret():
     return cookie, account
 
 
+def login_diagnostic(output):
+    """Map only known, constant messages to safe summaries; never expose raw logs."""
+    text = output.decode("utf-8", errors="replace") if isinstance(output, bytes) else str(output)
+    known = [
+        (("Cookie 文件不存在", "无法读取 Cookie JSON", "Cookie JSON 应为", "Cookie 项缺少", "Cookie 内容格式", "Cookie 域名格式", "Cookie path 格式", "必须明确指定", "Cookie 不能同时包含", "Cookie 有效期格式", "Cookie 安全字段", "Cookie sameSite", "不支持分区 Cookie", "Cookie 文件含重复项"), "COOKIE_INVALID_FORMAT"),
+        (("Cookie 文件包含非 toutiao.com 域", "仅接受头条官方 HTTPS Cookie URL"), "COOKIE_WRONG_DOMAIN"),
+        (("Cookie 已全部过期",), "COOKIE_EXPIRED_FILE"),
+        (("Cookie 导入失败", "Cookie 文件权限过宽"), "COOKIE_IMPORT_FAILED"),
+        (("头条号会话未登录或已过期",), "SESSION_NOT_RECOGNIZED"),
+        (("出现安全验证",), "PLATFORM_VERIFICATION_REQUIRED"),
+        (("当前无法唯一确认账号昵称",), "ACCOUNT_NICKNAME_NOT_VERIFIED"),
+        (("当前不是头条号官方域名",), "REDIRECT_OUTSIDE_CREATOR_SITE"),
+        (("net::ERR_", "Page.goto: Timeout", "Navigation timeout", "ERR_HTTP_RESPONSE_CODE_FAILURE"), "SITE_ACCESS_OR_NETWORK_FAILED"),
+        (("BrowserType.launch", "Executable doesn't exist", "Target page, context or browser has been closed"), "BROWSER_RUNTIME_FAILED"),
+    ]
+    for markers, code in known:
+        if any(m in text for m in markers):
+            return code
+    return "UNKNOWN_SAFE_STOP"
+
+
 def run_browser(action, root, cookie, account, article=None, config=None):
     with tempfile.TemporaryDirectory(prefix="tt-private-") as temp:
         tmp = Path(temp)
@@ -207,8 +228,13 @@ def run_browser(action, root, cookie, account, article=None, config=None):
         try:
             result = subprocess.run(args, cwd=root, env=env, capture_output=True, timeout=180)
         except (OSError, subprocess.TimeoutExpired):
+            if action == 'check-login':
+                print('AUTH_DIAGNOSTIC=RUNNER_TIMEOUT_OR_LAUNCH_ERROR')
             return 3
-        # Never copy raw browser output, screenshot, storage_state, trace, or cookie to a job log.
+        # Only the fixed classification is emitted; never copy raw browser output or credentials.
+        if action == 'check-login':
+            diagnostic = 'ACCOUNT_VERIFIED' if result.returncode == 0 else login_diagnostic(result.stdout + b'\n' + result.stderr)
+            print('AUTH_DIAGNOSTIC=' + diagnostic)
         return result.returncode
 
 

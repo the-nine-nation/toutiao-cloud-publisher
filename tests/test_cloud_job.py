@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
-from cloud_job import (Stop, bundle, sha, TZ, assert_publish_allowed, check_duplicate, GitHubLedger,
+from cloud_job import (Stop, bundle, sha, TZ, assert_publish_allowed, check_duplicate, GitHubLedger, login_diagnostic,
                        main, LEDGER)
 from test_publisher import HTML
 from playwright.sync_api import sync_playwright
@@ -117,6 +117,12 @@ class CloudGuards(unittest.TestCase):
         with patch.dict("os.environ",ENV,clear=True),patch("cloud_job.local_now",return_value=NOW),patch("cloud_job.GitHubLedger") as ledger,patch("cloud_job.run_browser",return_value=2):
             self.assertEqual(main(["publish","--date",TODAY,"--approval-sha256",self.args().approval_sha256,"--confirm-duplicates"],root=self.root),2)
         ledger.assert_not_called()
+
+    def test_auth_diagnostic_redacts_secrets(self):
+        self.assertEqual(login_diagnostic('无法读取 Cookie JSON 文件, private-value'), 'COOKIE_INVALID_FORMAT')
+        self.assertEqual(login_diagnostic('Cookie 文件包含非 toutiao.com 域 sensitive-token'), 'COOKIE_WRONG_DOMAIN')
+        self.assertEqual(login_diagnostic('头条号会话未登录或已过期'), 'SESSION_NOT_RECOGNIZED')
+        self.assertEqual(login_diagnostic('private-value'), 'UNKNOWN_SAFE_STOP')
 
     def test_remote_cas_and_no_retry(self):
         client=GitHubLedger("owner/repo","synthetic")
