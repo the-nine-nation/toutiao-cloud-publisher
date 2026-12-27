@@ -64,10 +64,14 @@ def upload_file(page,c,path,input_selectors):
 def await_upload(page,c,verified,confirm_names=("确定","确认","完成","插入","插入图片","确认插入","使用图片","添加图片","插入正文","确认添加","选定","使用","下一步","确定上传","保存")):
     # Use only the exact live, visible label inside the upload scope or a
     # visible modal; no guessed click or generic page-wide publish action.
+    from playwright.sync_api import Error as PWError
     clicked=set()
+    settle_until=0
     for _ in range(80):
         official(page);security(page,c)
         if verified():return
+        if time.monotonic()<settle_until:
+            time.sleep(.5);continue
         # Confirm button observed on the real platform after upload. Exact
         # scope and exact visible text are necessary; no generic submit button.
         direct=page.locator('.upload-image-panel:visible .footer .confirm-btns').get_by_role('button',name='确定',exact=True)
@@ -75,6 +79,7 @@ def await_upload(page,c,verified,confirm_names=("确定","确认","完成","插�
             clicked.add("upload_confirm")
             direct.click(timeout=5000)
             print("TT_STAGE=IMAGE_DIALOG_CONFIRMED")
+            settle_until=time.monotonic()+2.0
             time.sleep(.5)
             continue
         if direct.count()==1 and direct.is_visible() and not direct.is_enabled() and "upload_select" not in clicked:
@@ -85,9 +90,13 @@ def await_upload(page,c,verified,confirm_names=("确定","确认","完成","插�
                 print("TT_STAGE=IMAGE_THUMBNAIL_SELECTED")
                 time.sleep(.5)
                 continue
-        scope=upload_scope(page)
+        try:
+            scope=upload_scope(page)
+            btn=visible_exact_button(page,confirm_names,scope) if scope is not None else None
+        except PWError:
+            # Transient read-only query of a dialog that was just removed.
+            time.sleep(.5);continue
         if scope is not None:
-            btn=visible_exact_button(page,confirm_names,scope)
             if btn is not None:
                 name=btn.inner_text().strip()
                 if name not in clicked:
