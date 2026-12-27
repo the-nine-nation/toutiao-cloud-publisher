@@ -1,6 +1,6 @@
 {
   "folder": "2026-12-27-少用社交媒体多修本心",
   "article_commit": "5c71c83d4aa828804006947d1ceb66a4ca31127f",
-  "retry": "confirmed no submit, image selected and confirmed; restore editor focus and diagnose readback",
-  "requested_at": "2026-12-27T06:08:00Z"
+  "retry": "confirmed pre-submit; distinguish real manuscript image from the observed loading placeholder; regression passed",
+  "requested_at": "2026-12-27T06:12:00Z"
 }

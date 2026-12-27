@@ -17,7 +17,7 @@ document.querySelector('#inline').onclick=()=>{};
 document.querySelector('#files').onchange=()=>{
  const body=document.querySelector('.ProseMirror');
  const i=document.createElement('img');i.src='https://mp.toutiao.com/test-image.png';i.alt='fixture';
- body.append(i);const p=document.createElement('p');p.innerHTML='<br>';body.append(p);
+ body.append(i);const loader=document.createElement('div');loader.className='img-loading-container default';const placeholder=document.createElement('img');placeholder.className='error';placeholder.src='https://mp.toutiao.com/test-image.png';loader.append(placeholder);body.append(loader);const p=document.createElement('p');p.innerHTML='<br>';body.append(p);
  body.focus();let r=document.createRange();r.selectNodeContents(p);r.collapse(true);let s=window.getSelection();s.removeAllRanges();s.addRange(r);
 };
 </script>"""

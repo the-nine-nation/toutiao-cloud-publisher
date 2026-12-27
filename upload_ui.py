@@ -55,7 +55,7 @@ def await_upload(page,c,verified,confirm_names=("确定","确认","完成","插�
     # Use only the exact live, visible label inside the upload scope or a
     # visible modal; no guessed click or generic page-wide publish action.
     clicked=set()
-    for _ in range(40):
+    for _ in range(80):
         official(page);security(page,c)
         if verified():return
         # Confirm button observed on the real platform after upload. Exact
@@ -97,6 +97,7 @@ def await_upload(page,c,verified,confirm_names=("确定","确认","完成","插�
         time.sleep(.5)
     # Only safe control names and counts for next calibration, not user text or URLs.
     print("TT_STAGE=IMAGE_CONFIRMATION_UNVERIFIED")
+    print("TT_UPLOAD_UI_JSON="+json.dumps({"content_images":page.locator(".ProseMirror").evaluate("""e=>Array.from(e.querySelectorAll('img')).map(x=>({loaded:x.complete && x.naturalWidth>0,complete:x.complete,classes:Array.from(x.classList||[]),parent:Array.from(x.parentElement?.classList||[]),scheme:x.currentSrc.startsWith('https://')?'https':'other'}))""") if page.locator(".ProseMirror").count()==1 else []}))
     qs=page.locator(".upload-image-panel:visible .footer .confirm-btns").get_by_role("button",name="确定",exact=True)
     print("TT_UPLOAD_UI_JSON="+json.dumps({"confirm_count":qs.count(),"confirm_visible":[qs.nth(i).is_visible() for i in range(qs.count())],"confirm_enabled":[qs.nth(i).is_enabled() for i in range(qs.count())]}))
     probe=page.evaluate(r"""() => {

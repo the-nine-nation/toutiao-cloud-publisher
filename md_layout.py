@@ -17,6 +17,9 @@ def editor_sequence(body):
         if(n.nodeType===Node.TEXT_NODE){buffer.push(n.nodeValue||'');return;}
         if(n.nodeType!==Node.ELEMENT_NODE)return;
         const e=n;
+        // The real editor adds an error/loading UI beside the actual pgc-img.
+        // Do not count these UI assets as manuscript images.
+        if(e.matches('.img-loading-container') || e.closest('.img-loading-container'))return;
         if(e.tagName==='IMG'){flush();seq.push('<IMAGE>');return;}
         if(e.matches('button,script,style,[role=button],[aria-hidden=true]'))return;
         if(e.getAttribute('contenteditable')==='false' && !e.querySelector('img'))return;
@@ -32,7 +35,7 @@ def editor_sequence(body):
 
 def ready_images(body):
     # Broken, placeholder and transient local preview images do not count as verified uploads.
-    return body.evaluate("""e => Array.from(e.querySelectorAll('img')).map(img=>({
+    return body.evaluate("""e => Array.from(e.querySelectorAll('img')).filter(img=>!img.closest('.img-loading-container')).map(img=>({
         loaded:img.complete && img.naturalWidth>0 && img.naturalHeight>0,
         classes:Array.from(img.classList||[]).slice(0,6),
         parent_classes:Array.from(img.parentElement?.classList||[]).slice(0,6),
