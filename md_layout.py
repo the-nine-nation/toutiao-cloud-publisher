@@ -45,12 +45,27 @@ def ready_images(body):
 
 
 def focus_end(body):
-    body.press("ControlOrMeta+End")
-    if not body.evaluate("(e) => e === document.activeElement || e.contains(document.activeElement)"):
-        body.click(timeout=5000)
-        body.press("ControlOrMeta+End")
-    if not body.evaluate("(e) => e === document.activeElement || e.contains(document.activeElement)"):
-        raise Stop("正文编辑器未获得焦点。停止图文填入。")
+    # Explicit standard DOM caret at the final editable paragraph. Locator.press
+    # can refocus the whole editor and lose its selection in the real platform.
+    body.click(timeout=5000)
+    if not body.evaluate("""e=>{
+      e.focus();
+      const last=e.lastElementChild;
+      const target=last && ['P','DIV','H1','H2','H3','BLOCKQUOTE'].includes(last.tagName) && !last.querySelector('img') ? last : e;
+      const r=document.createRange();r.selectNodeContents(target);r.collapse(false);
+      const s=window.getSelection();s.removeAllRanges();s.addRange(r);
+      return s.isCollapsed && e.contains(s.anchorNode) && (e===document.activeElement||e.contains(document.activeElement));
+    }"""):
+        raise Stop("正文末尾光标未验证，停止。")
+
+def new_paragraph(body):
+    # Reuse an existing terminal empty paragraph, otherwise create one via
+    # native Enter. Check selection again before clipboard paste.
+    if body.evaluate("e=>{const p=e.lastElementChild;return !!(p && ['P','DIV'].includes(p.tagName) && !p.innerText.trim() && !p.querySelector('img'));}"):
+        return
+    body.page.keyboard.press("Enter")
+    if not body.evaluate("e=>{const s=window.getSelection();return !!(s?.isCollapsed && e.contains(s.anchorNode));}"):
+        raise Stop("新段落光标未确认，停止。")
 
 
 def paste_html_block(page,body,b):
@@ -61,7 +76,9 @@ def paste_html_block(page,body,b):
               'text/html':new Blob([markup],{type:'text/html'}),
               'text/plain':new Blob([plain],{type:'text/plain'})
             })])""", {"markup":b.html,"plain":b.text})
-        body.press("ControlOrMeta+v")
+        if not body.evaluate("e=>{const s=window.getSelection();return !!(s?.isCollapsed && e.contains(s.anchorNode));}"):
+            raise Stop("原生粘贴前编辑器选区未确认，停止。")
+        page.keyboard.press("ControlOrMeta+v")
     except PWError:
         raise Stop("浏览器 HTML 粘贴未确认；不尝试覆盖编辑器或降级为不完整文章。") from None
 
@@ -103,7 +120,7 @@ def fill_markdown(page,fields,bundle,c,upload=inline_upload):
         focus_end(body)
         # New paragraph, not a batch attachment: preserve source position.
         if i:
-            body.press("Enter")
+            new_paragraph(body)
         if block.kind=="text":
             paste_html_block(page,body,block)
             print("TT_STAGE=TEXT_BLOCK_PASTED")
