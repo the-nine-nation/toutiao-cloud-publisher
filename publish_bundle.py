@@ -152,6 +152,12 @@ def main(argv=None):
             finally:ctx.close()
     except (BundleError,Stop,PWError,OSError,ValueError) as exc:
         print("TT_STAGE="+("BUNDLE_ERROR" if isinstance(exc,BundleError) else "GUARD_STOP" if isinstance(exc,Stop) else "PLAYWRIGHT_ERROR" if isinstance(exc,PWError) else "IO_OR_VALUE_ERROR"))
+        if isinstance(exc,PWError):
+            import traceback
+            allowed={"publish_bundle.py","upload_ui.py","md_layout.py","toutiao.py"}
+            for frame in traceback.extract_tb(exc.__traceback__):
+                if Path(frame.filename).name in allowed:
+                    print("TT_UPLOAD_UI_JSON="+json.dumps({"pw_error_location":Path(frame.filename).name,"function":frame.name,"line":frame.lineno,"error_type":type(exc).__name__}))
         if isinstance(exc,Stop):
             reasons={"正文编辑器未获得焦点":"BODY_FOCUS_LOST","正文末尾光标未验证":"BODY_END_CARET_LOST","新段落光标未确认":"BODY_PARAGRAPH_CARET_LOST","原生粘贴前编辑器选区未确认":"BODY_PASTE_SELECTION_LOST","浏览器 HTML 粘贴未确认":"HTML_PASTE_FAILED","正文图片新增数量不一致":"BODY_DUPLICATE_IMAGES","正文图片上传没有获得":"BODY_IMAGE_UNVERIFIED","图文最终顺序":"BODY_FINAL_READBACK_MISMATCH","正文图片数量不一致":"BODY_FINAL_IMAGE_COUNT_MISMATCH","编辑器非空":"EDITOR_NOT_EMPTY","封面模式不可确认":"COVER_MODE_UNKNOWN","单图封面添加控件不可确认":"COVER_ADD_UNKNOWN","封面预览未读回确认":"COVER_READBACK_MISMATCH","稿件发文选项未全部读回确认":"OPTIONS_MISMATCH","出现安全验证":"SECURITY_VERIFICATION","当前不是头条号官方域名":"UNEXPECTED_DOMAIN","发布按钮":"PUBLISH_BUTTON_UNKNOWN"}
             for prefix,code in reasons.items():
