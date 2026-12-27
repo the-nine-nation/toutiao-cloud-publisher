@@ -19,7 +19,8 @@
     "body_hash": "0dff76e444edb19c6bba9285c36458de19226cbbdda982d6ad4fb72755ea3ab3",
     "bundle": "8dbea75d4ae7fe6d812c5ea09c5f01054ca0ac4563c0a39ef4ae1b4bff3a5b97",
     "run": "52065789847:1",
-    "status": "attempted_unconfirmed",
-    "at": "2026-12-27T13:59:06.439023+08:00"
+    "status": "pre_submit_failed",
+    "at": "2026-12-27T13:59:06.439023+08:00",
+    "finished_at": "2026-12-27T13:59:39.432218+08:00"
   }
 ]
