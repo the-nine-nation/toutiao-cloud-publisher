@@ -70,16 +70,21 @@ def inline_upload(page,body,c,path):
     toolbar=configured(page,c,"inline_image_button")
     if toolbar is None or not toolbar.is_enabled():
         raise Stop("正文图片按钮尚未唯一校准。未提交。")
-    from upload_ui import upload_file, await_upload
+    from upload_ui import upload_file, await_upload, verify_uploaded_image
     before=len(ready_images(body))
     toolbar.click(timeout=5000)
     upload_file(page,c,path,c["inline_image_input"])
+    cache={}
     def done():
         ims=ready_images(body)
         if len(ims)>before+1:
             print("TT_UPLOAD_UI_JSON="+__import__("json").dumps({"before":before,"image_count":len(ims),"images":ims}))
             raise Stop("正文图片新增数量不一致。停止。")
-        return len(ims)==before+1 and ims[-1]["loaded"] and ims[-1]["src_kind"]=="https"
+        if len(ims)!=before+1 or ims[-1]["src_kind"]!="https":
+            return False
+        if ims[-1]["loaded"]:return True
+        loc=body.locator("img:not(.img-loading-container img)")
+        return loc.count()==before+1 and verify_uploaded_image(page,loc.last,path,cache)
     await_upload(page,c,done)
     print("TT_STAGE=BODY_IMAGE_VERIFIED")
 

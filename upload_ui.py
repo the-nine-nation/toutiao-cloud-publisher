@@ -1,6 +1,54 @@
 """Image-dialog interaction with verified controls and bounded visible choices."""
-import time, json, re
+import time, json, re, base64
+from urllib.parse import urlparse
 from toutiao import Stop, security, official, configured
+
+def verify_uploaded_image(page, locator, original, cache):
+    """Read actual rendered image or compare the official CDN response to the local file.
+
+    The creator site may allocate an img element while the runner cannot load its CDN.
+    Never treat merely seeing an HTTPS URL as upload success. For that case check
+    the identical URL through the normal, authenticated browser context and verify
+    the returned raster against the actual selected file; no alternate endpoints.
+    """
+    info=locator.evaluate("""e=>({url:e.currentSrc||e.src,ready:e.complete && e.naturalWidth>0,complete:e.complete})""")
+    if info["ready"]:return True
+    if not info["complete"]:return False
+    url=info["url"];u=urlparse(url)
+    host=u.hostname or ""
+    allowed=("toutiaoimg.com","byteimg.com","pstatp.com","toutiao.com","bytecdn.cn","bytecdntp.com","ibytedtos.com","bytedance.com")
+    if u.scheme!="https" or not any(host==x or host.endswith("."+x) for x in allowed):
+        print("TT_IMAGE_NET_JSON="+json.dumps({"host":host,"result":"UNVERIFIED_HOST"}))
+        return False
+    if url in cache:return cache[url]
+    cache[url]=False
+    try:
+        response=page.request.get(url,timeout=10000,max_redirects=0)
+        ctype=response.headers.get("content-type","").split(";")[0]
+        print("TT_IMAGE_NET_JSON="+json.dumps({"host":host,"status":response.status,"image_type":ctype.startswith("image/")}))
+        if response.status!=200 or not ctype.startswith("image/"):return False
+        raw=response.body()
+        if not 0<len(raw)<=20000000:return False
+        # Decode and compare 8x8 pixel averages; this works when large uploads are
+        # recompressed or resized by the official CDN, but rejects error icons.
+        report=page.evaluate("""async ({original,remote})=>{
+          async function pixels(b64){
+            const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+            const bitmap=await createImageBitmap(new Blob([bin]));
+            const canvas=document.createElement('canvas');canvas.width=8;canvas.height=8;
+            const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0,8,8);
+            return {w:bitmap.width,h:bitmap.height,rgb:Array.from(ctx.getImageData(0,0,8,8).data).filter((_,i)=>i%4!==3)};
+          }
+          const a=await pixels(original),b=await pixels(remote);
+          const mae=a.rgb.reduce((s,v,i)=>s+Math.abs(v-b.rgb[i]),0)/a.rgb.length;
+          return {w:b.w,h:b.h,mae,aspect_ok:Math.abs(a.w/a.h-b.w/b.h)<0.12};
+        }""",{"original":base64.b64encode(original.read_bytes()).decode(),"remote":base64.b64encode(raw).decode()})
+        ok=report["w"]>=300 and report["h"]>=200 and report["aspect_ok"] and report["mae"]<=28
+        print("TT_IMAGE_NET_JSON="+json.dumps({"host":host,"result":"RASTER_MATCH" if ok else "RASTER_MISMATCH","width":report["w"],"height":report["h"],"pixel_mae":round(report["mae"],2)}))
+        cache[url]=ok;return ok
+    except Exception:
+        print("TT_IMAGE_NET_JSON="+json.dumps({"host":host,"result":"CDN_READBACK_FAILED"}))
+        return False
 
 def visible_exact_button(page, names, scope=None):
     # Never use partial names or generic submit controls. Match only rendered,
@@ -126,8 +174,9 @@ def cover_upload(page,c,cover):
     if add.count()!=1 or not add.is_visible():raise Stop("单图封面添加控件不可确认。")
     add.click(timeout=5000)
     upload_file(page,c,cover,c["cover_input"])
+    cache={}
     def done():
         imgs=page.locator(".article-cover .article-cover-images img")
-        return imgs.count()==1 and imgs.evaluate("(e)=>e.complete && e.naturalWidth>0 && e.currentSrc.startsWith('https://')")
+        return imgs.count()==1 and verify_uploaded_image(page,imgs.first,cover,cache)
     await_upload(page,c,done)
     return done()

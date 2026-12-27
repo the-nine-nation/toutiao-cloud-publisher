@@ -76,10 +76,10 @@ def run_upload(root,cookie,account,folder):
         for line in result.stdout.decode("utf8",errors="replace").splitlines():
             if re.fullmatch(r"TT_STAGE=[A-Z_]+",line):
                 print(line)
-            elif line.startswith("TT_UPLOAD_UI_JSON=") and len(line)<40000:
+            elif line.startswith(("TT_UPLOAD_UI_JSON=","TT_IMAGE_NET_JSON=")) and len(line)<40000:
                 try:
                     obj=json.loads(line.split("=",1)[1])
-                    if isinstance(obj,dict): print("TT_UPLOAD_UI_JSON="+json.dumps(obj,ensure_ascii=False))
+                    if isinstance(obj,dict): print(line.split("=",1)[0]+"="+json.dumps(obj,ensure_ascii=False))
                 except ValueError:pass
         if result.returncode==0:
             return 0,"submitted_feedback"
