@@ -23,7 +23,11 @@ def verify_uploaded_image(page, locator, original, cache):
     if url in cache:return cache[url]
     cache[url]=False
     try:
-        response=page.request.get(url,timeout=10000,max_redirects=0)
+        scoped=page.context.cookies([url])
+        print("TT_IMAGE_NET_JSON="+json.dumps({"host":host,"matching_cookie_count":len(scoped)}))
+        # The request is for the identical image rendered by the editor and uses
+        # its normal creator-page referrer. No credential domain is broadened.
+        response=page.request.get(url,headers={"Referer":"https://mp.toutiao.com/"},timeout=10000,max_redirects=0)
         ctype=response.headers.get("content-type","").split(";")[0]
         print("TT_IMAGE_NET_JSON="+json.dumps({"host":host,"status":response.status,"image_type":ctype.startswith("image/")}))
         if response.status!=200 or not ctype.startswith("image/"):return False
