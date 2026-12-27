@@ -152,11 +152,14 @@ def cover_upload(page,c,cover):
             }))""")
             print("TT_UPLOAD_UI_JSON="+json.dumps({"phase":"cover_controls","controls":metadata},ensure_ascii=False))
         raise Stop("单图封面添加控件不可确认。")
+    existing=page.locator(".article-cover .article-cover-images img")
+    old_url=existing.first.evaluate("e=>e.currentSrc||e.src") if existing.count()==1 else ""
     add.click(timeout=5000)
     upload_file(page,c,cover,c["cover_input"])
     cache={}
     def done():
         imgs=page.locator(".article-cover .article-cover-images img")
-        return imgs.count()==1 and verify_uploaded_image(page,imgs.first,cover,cache)
+        return (imgs.count()==1 and (not old_url or imgs.first.evaluate("e=>e.currentSrc||e.src")!=old_url)
+                and verify_uploaded_image(page,imgs.first,cover,cache))
     await_upload(page,c,done)
     return done()
