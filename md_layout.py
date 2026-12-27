@@ -65,6 +65,26 @@ def paste_html_block(page,body,b):
         raise Stop("浏览器 HTML 粘贴未确认；不尝试覆盖编辑器或降级为不完整文章。") from None
 
 
+def image_anchor(body):
+    """Place the caret in the final empty paragraph before opening the image dialog."""
+    p=body.locator(":scope > p").last
+    if not p.count() or not p.evaluate("e=>e===e.parentElement.lastElementChild && !e.innerText.trim() && !e.querySelector('img')"):
+        raise Stop("图片前缺少可核实的独立空段落，停止。")
+    p.click(timeout=5000)
+    if not p.evaluate("""e=>{
+      const s=window.getSelection();
+      return s && s.isCollapsed && e.contains(s.anchorNode) && e.contains(s.focusNode);
+    }"""):
+        raise Stop("图片插入光标未定位到独立空段落，停止。")
+
+def layout_metadata(body):
+    # Never return manuscript text; the structural metadata identifies editor UI.
+    return body.evaluate("""e=>Array.from(e.children).slice(-12).map(x=>({
+      tag:x.tagName,classes:Array.from(x.classList).slice(0,8),length:(x.innerText||'').trim().length,
+      img_count:x.querySelectorAll('img').length,
+      children:Array.from(x.children).slice(0,8).map(z=>({tag:z.tagName,classes:Array.from(z.classList).slice(0,8),length:(z.innerText||'').trim().length,editable:z.getAttribute('contenteditable')}))
+    }))""")
+
 def inline_upload(page,body,c,path):
     """Upload via observed editor toolbar, never via private HTTP API."""
     toolbar=configured(page,c,"inline_image_button")
@@ -107,6 +127,9 @@ def fill_markdown(page,fields,bundle,c,upload=inline_upload):
             paste_html_block(page,body,block)
             print("TT_STAGE=TEXT_BLOCK_PASTED")
         else:
+            if upload is inline_upload:
+                print("TT_UPLOAD_UI_JSON="+__import__("json").dumps({"phase":"before_image","dom":layout_metadata(body)}))
+                image_anchor(body)
             upload(page,body,c,asset_path(bundle["folder"],block.asset))
         expected.append(block)
         for _ in range(10):
@@ -117,6 +140,7 @@ def fill_markdown(page,fields,bundle,c,upload=inline_upload):
             actual=editor_sequence(body);target=expected_sequence(expected)
             print("TT_STAGE=LAYOUT_READBACK_MISMATCH")
             print("TT_UPLOAD_UI_JSON="+__import__("json").dumps({"block":i+1,"actual_lengths":[-1 if x=="<IMAGE>" else len(x) for x in actual],"expected_lengths":[-1 if x=="<IMAGE>" else len(x) for x in target]}))
+            if block.kind=="image": print("TT_UPLOAD_UI_JSON="+__import__("json").dumps({"phase":"after_image","dom":layout_metadata(body)}))
             raise Stop(f"Markdown 第 {i+1} 个块读回顺序或文本不一致；停止且保留草稿。")
     if normalized(value(title))!=normalized(bundle["title"]) or editor_sequence(body)!=expected_sequence(bundle["blocks"]):
         raise Stop("图文最终顺序和标题未通过核对。")
