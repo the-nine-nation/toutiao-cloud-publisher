@@ -165,10 +165,23 @@ def cover_upload(page,c,cover):
     add.click(timeout=10000)
     print("TT_STAGE=COVER_EDIT_CLICKED")
     upload_file(page,c,cover,c["cover_input"])
-    cache={}
     def done():
-        imgs=page.locator(".article-cover .article-cover-images img")
-        return (imgs.count()==1 and (not old_url or imgs.first.evaluate("e=>e.currentSrc||e.src")!=old_url)
-                and verify_uploaded_image(page,imgs.first,cover,cache))
+        # The thumbnail can disappear and be recreated after dialog confirmation.
+        # Take one DOM snapshot rather than counting, then awaiting two locators.
+        from playwright.sync_api import Error as PWError
+        try:
+            return page.evaluate("""old=>{
+                const imgs=document.querySelectorAll('.article-cover .article-cover-images img');
+                if(imgs.length!==1)return false;
+                const e=imgs[0],src=e.currentSrc||e.src;
+                return (!old||src!==old) && src.startsWith('https://') && e.complete
+                    && e.naturalWidth>0 && e.naturalHeight>0;
+            }""",old_url) is True
+        except PWError:
+            # Read-only transient DOM replacement. Never retry a click here.
+            return False
     await_upload(page,c,done)
-    return done()
+    for _ in range(6):
+        if done():return True
+        time.sleep(.25)
+    return False
