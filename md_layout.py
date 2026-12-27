@@ -47,9 +47,8 @@ def ready_images(body):
 def focus_end(body):
     # Explicit standard DOM caret at the final editable paragraph. Locator.press
     # can refocus the whole editor and lose its selection in the real platform.
-    body.click(timeout=5000)
     if not body.evaluate("""e=>{
-      e.focus();
+      e.focus({preventScroll:true});
       const last=e.lastElementChild;
       const target=last && ['P','DIV','H1','H2','H3','BLOCKQUOTE'].includes(last.tagName) && !last.querySelector('img') ? last : e;
       const r=document.createRange();r.selectNodeContents(target);r.collapse(false);
