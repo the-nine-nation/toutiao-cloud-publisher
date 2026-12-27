@@ -1,0 +1,20 @@
+{
+  "account": [
+    "div.auth-avator-name"
+  ],
+  "title": [
+    "div.editor-title.autofit-textarea-wrapper > textarea"
+  ],
+  "body": [
+    "div.ProseMirror[contenteditable=true]"
+  ],
+  "cover_mode": [
+    "div.article-cover label.byte-radio:has-text('单图')"
+  ],
+  "ad": [
+    "span.combine-tip-wrap > label.byte-radio.article-ad-radio"
+  ],
+  "ai": [
+    "label.byte-checkbox.checkbot-item.checkbox-with-tip:has-text('引用AI')"
+  ]
+}

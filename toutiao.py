@@ -447,8 +447,13 @@ def inspect_controls(page, account=None):
           if(exact) match=exact;
           else if(e.matches('input[type=checkbox],input[type=radio],[role=checkbox],[role=switch],[role=radio]')) match='SELECTION_CONTROL';
         }
+        const isOption=e.matches('label') && e.querySelector('input[type=checkbox],input[type=radio]');
+        const isFooter=e.matches('button') && e.closest('.publish-footer');
+        if(!match && isOption) match='PLATFORM_OPTION';
+        if(!match && isFooter) match='FOOTER_BUTTON';
         if (!match) continue;
         const d=describe(e,match);
+        if((isOption || isFooter) && exactLabel && exactLabel !== account) d.control_label = exactLabel.slice(0,48);
         const k=JSON.stringify([match,d.tag,d.selectors,d.checked,d.parent]);
         if(!seen.has(k)){seen.add(k);out.push(d);}
       }
@@ -488,6 +493,33 @@ def inspect_editor_readonly(page, c, account):
     return {"editor_recognized":recognized,"dashboard_controls":dashboard,"editor_controls":inspect_controls(editor,account)}
 
 
+
+def calibrate_test_draft(page, c, account):
+    """Write one harmless test draft; never click any submit, preview, or schedule button."""
+    official(page)
+    security(page,c)
+    page, fields = find_editor(page,c,True)
+    title = "云端自动化联调测试（不发布）"
+    body = "这是一篇云端编辑器联调测试草稿，请勿发布。\n\n本次仅核对标题、正文和发文设置，不进行公开发布。"
+    fill_article(fields,title,body)
+    security(page,c)
+    report = {"title_body_verified":verify_content(fields,title,body),
+              "ad_verified":False,"ai_verified":False,"single_cover_mode_verified":False}
+    # These exact selectors were identified on the live blank editor.
+    # Click only controls that positively identify as an option.
+    mode = configured(page,c,"cover_mode",[])
+    if mode is not None and checked(mode) is not None:
+        if not checked(mode):
+            mode.click(timeout=5000)
+        report["single_cover_mode_verified"] = checked(mode) is True
+    report["ad_verified"] = set_option(page,c,"ad","投放广告赚收益",True) is True
+    report["ai_verified"] = set_option(page,c,"ai","引用AI",True) is True
+    security(page,c)
+    report["title_body_verified"] = verify_content(fields,title,body)
+    report["controls"] = inspect_controls(page,account)
+    return report
+
+
 def value(loc):
     return loc.evaluate("(e) => e.matches('input,textarea') ? e.value : e.innerText")
 
@@ -523,6 +555,8 @@ def checked(loc):
         return None
     return loc.evaluate("""e => {
         if (e.matches('input[type=checkbox],input[type=radio]')) return e.checked;
+        const inputs=e.querySelectorAll('input[type=checkbox],input[type=radio]');
+        if (inputs.length===1) return inputs[0].checked;
         const v=e.getAttribute('aria-checked');
         return v==='true'?true:v==='false'?false:null;
     }""")
@@ -722,6 +756,8 @@ def parse_args(argv=None):
     check.add_argument("--account", required=True)
     inspect = sub.add_parser("inspect-editor", help="只读查看文章编辑器控件，不填写不发布")
     inspect.add_argument("--account", required=True)
+    calibration = sub.add_parser("calibrate-draft", help="仅填写一次标记勿发布的测试草稿并读回")
+    calibration.add_argument("--account", required=True)
     for name in ("prepare", "publish"):
         cmd = sub.add_parser(name, help="填入稿件并留在编辑器" if name == "prepare" else "审核后立即提交")
         cmd.add_argument("--title", required=True)
@@ -776,7 +812,7 @@ def main(argv=None):
                 if cookies is not None:
                     import_cookies(context, cookies)
                 page.goto(HOME, wait_until="domcontentloaded", timeout=45000)
-                if a.action in ("check-login", "inspect-editor"):
+                if a.action in ("check-login", "inspect-editor", "calibrate-draft"):
                     # Give the normal SPA redirect/initial account display a bounded wait.
                     for _ in range(10):
                         try:
@@ -798,6 +834,9 @@ def main(argv=None):
                     if a.action == "inspect-editor":
                         metadata = inspect_editor_readonly(page,c,a.account)
                         print("TT_INSPECT_JSON=" + json.dumps(metadata,ensure_ascii=False))
+                    if a.action == "calibrate-draft":
+                        metadata = calibrate_test_draft(page,c,a.account)
+                        print("TT_DRAFT_JSON=" + json.dumps(metadata,ensure_ascii=False))
                     return 0
                 if a.action == "login":
                     confirm("请在打开的官方头条号页面扫码/正常登录。完成后输入 CONTINUE：")

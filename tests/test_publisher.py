@@ -2,13 +2,14 @@ import json
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 from toutiao import (Stop, load_config, validate_article, normalized, editor_fields,
                      fill_article, verify_content, settings, publish_once, duplicate,
                      read_journal, profile_lock, cover_verified, cover_prepare,
-                     option_locator, checked, inspect_controls)
+                     option_locator, checked, inspect_controls, calibrate_test_draft)
 
 
 HTML = '''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><body>
@@ -101,6 +102,18 @@ class BrowserTests(unittest.TestCase):
         self.assertNotIn("never-print-this",str(metadata))
         self.assertNotIn("private-sentinel",str(metadata))
         self.assertNotIn("测试账号",str(metadata))
+        self.assertEqual(self.page.evaluate("window.clicks || 0"),0)
+
+    def test_calibration_never_clicks_submit_and_reads_hidden_options(self):
+        self.page.locator("#ad").evaluate("(e)=>e.hidden=true")
+        self.page.locator("#ai").evaluate("(e)=>e.hidden=true")
+        self.config["ad"]=["label:has(#ad)"]
+        self.config["ai"]=["label:has(#ai)"]
+        with patch("toutiao.official"):
+            r=calibrate_test_draft(self.page,self.config,"测试账号")
+        self.assertTrue(r["title_body_verified"])
+        self.assertTrue(r["ad_verified"])
+        self.assertTrue(r["ai_verified"])
         self.assertEqual(self.page.evaluate("window.clicks || 0"),0)
 
     def test_settings_and_cover(self):
