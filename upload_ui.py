@@ -134,6 +134,15 @@ def cover_upload(page,c,cover):
     mode.click(timeout=5000)
     add=page.locator(".article-cover .article-cover-add")
     if add.count()!=1 or not add.is_visible():
+        # Single-image mode may automatically populate the cover from the body.
+        # The real editor exposes one thumbnail wrapper; use its normal edit UI,
+        # never accept the automatically chosen image as the requested cover.
+        selected=page.locator(".article-cover .article-cover-img-wrap")
+        if selected.count()==1 and selected.is_visible():
+            selected.hover(timeout=5000)
+            menu=selected.locator(".article-cover-img-menu")
+            add=menu if menu.count()==1 and menu.is_visible() else selected
+    if add.count()!=1 or not add.is_visible():
         scopes=page.locator(".article-cover")
         if scopes.count()==1:
             metadata=scopes.evaluate("""e=>Array.from(e.querySelectorAll('button,label,div,img,input,span')).filter(x=>x.getBoundingClientRect().width>0 && x.getBoundingClientRect().height>0).slice(0,100).map(x=>({
