@@ -1,16 +1,11 @@
-# Toutiao cloud-only workflow
+# Human authored Toutiao publishing repository
 
-This private repo holds reusable code, reviewed article bundles, and a non-secret execution ledger. The account owner controls publication.
+Latest owner direction: stop automatic article research/writing. The owner writes articles and uploads Markdown with an asset folder; a deterministic cloud runner publishes only after the owner adds the explicit readiness marker and production readiness is verified.
 
-## Task boundaries
-- Codex Cloud or the Dot is the research/editorial layer. GitHub-hosted Actions are the deterministic runner, not a self-hosted server.
-- For writing and Monday retrospective tasks, apply .agents/skills/toutiao-workflow/SKILL.md. Do not call a live publish action, commit secrets, or assume a scheduled post is authorized by a prepared draft.
-- No account password, cookie, OTP, token, browser profile, private screenshot, trace, or credential-bearing file belongs in Git, artifacts, logs, model prompts, or chat. Cookie may only be supplied through the owner's secure credential manager and used by the trusted workflow.
-- Real publish workflow is manual dispatch and disabled by default. Only the owner may approve an exact article and turn on ENABLE_PUBLISH after verifying live login, safe selectors, platform eligibility, and the actual publisher. Never change that variable or simulate approval.
-- AI-assisted text/images require honest label and author review. Enable ordinary ad share only; do not spend money, request promotions, enroll, claim originality, choose first publication, sync to other platforms, or schedule through Toutiao.
-- A remote ledger claim must be persisted before any possible platform submission. Any attempt/unknown result blocks automatic retries until independently verified. Do not modify old ledger entries to allow re-submitting. Platform review/publicity/earnings are separate facts.
-- Never use unavailable APIs, bypass authentication/device verification, CAPTCHA, access or platform restrictions.
-- No external website posts are in CI/test fixtures. Use the tests and clearly state mock vs. actual verification.
-
-## Verification
-Run `python -m unittest discover -s tests -v` with installed Playwright Chromium (or TEST_CHROMIUM pointing to an appropriate local browser). Check every workflow's trigger and permissions. If a live check needs secrets or owner approval, stop at that boundary.
+- Folder: outbox/YYYY-MM-DD-topic/article.md, asset/cover.jpg, asset/01.png, etc. Images are Markdown relative links at the intended positions. README and examples define the exact format.
+- Never generate articles automatically, create/change a publish.ready.json for the owner, mark reviews as approved, activate ENABLE_PUBLISH, or publish without the owner's exact release signal.
+- User-authored eligible original articles may use 头条首发 and independent 声明原创 if offered, only if genuinely original and exclusive for 72 hours. AI-generated material cannot be marked original/first-release; mandatory AI disclosure cannot be suppressed.
+- No extra distribution, praise, paid promotion, new agreements or scheduling via Toutiao. Use only GitHub-hosted runners or cloud environments, never a local server.
+- Only trusted owner ready-marker pushes to main may start the production workflow once tested. Verify title, article layout, image positions/count, cover and settings; never publish partial or unknown state. Durable remote claim before any possible submission; no duplicate retries; distinguish submitted and public.
+- No secrets, cookies, OTPs, screenshots, profiles or credentials in Git, artifacts, logs or chat. Test simulated fixtures and separately authorized non-public drafts.
+- Weekly review if requested may report verified data only; no automated writing or managing publishing decisions.

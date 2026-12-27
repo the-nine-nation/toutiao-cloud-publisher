@@ -31,6 +31,13 @@ DEFAULT_SELECTORS = {
     "cover_upload": [],
     "cover_confirm": [],
     "cover_ready": [],
+    "inline_image_button": [],
+    "inline_image_input": [],
+    "inline_image_upload": [],
+    "inline_image_confirm": [],
+    "praise": [],
+    "network": [],
+    "fiction": [],
     "ai": [],
     "ad": [],
     "first": [],
@@ -391,7 +398,7 @@ def find_editor(page, c, noninteractive=False):
 def inspect_controls(page, account=None):
     """Read only structural metadata from rendered controls. No values or user content."""
     labels = ["文章", "写文章", "图文", "标题", "正文", "请输入", "单图", "三图", "封面",
-              "上传封面", "上传图片", "添加封面", "投放广告赚收益", "引用AI", "AI", "首发",
+              "上传封面", "上传图片", "添加封面", "图片", "插入图片", "添加图片", "选择图片", "本地上传", "确定", "投放广告赚收益", "引用AI", "AI", "首发",
               "声明原创", "定时发布", "同步发布", "立即发布", "发布", "确认发布", "安全验证", "草稿箱", "草稿", "作品管理", "内容管理",
               "手机验证", "验证码", "保存草稿", "预览"]
     return page.evaluate("""({labels, account}) => {
@@ -429,7 +436,7 @@ def inspect_controls(page, account=None):
                 checked, disabled: Boolean(e.disabled || e.getAttribute('aria-disabled')==='true'),
                 visible:visible(e), selectors, sub_inputs:subInputs, parent, grandparent:grand};
       }
-      const candidates=document.querySelectorAll('input,textarea,[contenteditable],button,[role=checkbox],[role=switch],[role=radio],label,a,span,div');
+      const candidates=document.querySelectorAll('input,textarea,[contenteditable],button,[role=checkbox],[role=switch],[role=radio],label,a,span,div,[title],[data-tooltip],[aria-label]');
       for(const e of candidates) {
         if(out.length>=75) break;
         if(!visible(e)) continue;
@@ -437,13 +444,14 @@ def inspect_controls(page, account=None):
         const editable=e.matches('input:not([type=password]):not([type=tel]):not([type=email]),textarea,[contenteditable=true]');
         const exactLabel=editable?'':(e.innerText||'').trim().slice(0,60);
         const aria=e.getAttribute('aria-label')||'';
+        const toolTitle=e.getAttribute('title')||e.getAttribute('data-tooltip')||e.getAttribute('data-original-title')||'';
         let match=null;
         if(account && exactLabel === account) match='ACCOUNT';
         else if(editable && (rawPlaceholder.includes('标题') || aria.includes('标题'))) match='TITLE';
         else if(e.getAttribute('contenteditable')==='true') match='CONTENTEDITABLE';
         else if(e.matches('input[type=file]')) match='FILE_INPUT';
         else {
-          const exact=labels.find(x=>exactLabel===x||aria===x);
+          const exact=labels.find(x=>exactLabel===x||aria===x||toolTitle===x);
           if(exact) match=exact;
           else if(e.matches('input[type=checkbox],input[type=radio],[role=checkbox],[role=switch],[role=radio]')) match='SELECTION_CONTROL';
         }

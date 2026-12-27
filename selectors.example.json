@@ -1,8 +1,16 @@
 {
   "article_entry": [],
   "account": [],
-  "title": ["textarea[placeholder*=\"标题\"]", "input[placeholder*=\"标题\"]"],
-  "body": [".ProseMirror[contenteditable=\"true\"]", ".tiptap[contenteditable=\"true\"]", "[contenteditable=\"true\"][role=\"textbox\"]", "[contenteditable=\"true\"]"],
+  "title": [
+    "textarea[placeholder*=\"标题\"]",
+    "input[placeholder*=\"标题\"]"
+  ],
+  "body": [
+    ".ProseMirror[contenteditable=\"true\"]",
+    ".tiptap[contenteditable=\"true\"]",
+    "[contenteditable=\"true\"][role=\"textbox\"]",
+    "[contenteditable=\"true\"]"
+  ],
   "cover_mode": [],
   "cover_input": [],
   "cover_upload": [],
@@ -17,5 +25,12 @@
   "publish": [],
   "submit_confirm": [],
   "success": [],
-  "security": []
+  "security": [],
+  "inline_image_button": [],
+  "inline_image_input": [],
+  "inline_image_upload": [],
+  "inline_image_confirm": [],
+  "praise": [],
+  "network": [],
+  "fiction": []
 }

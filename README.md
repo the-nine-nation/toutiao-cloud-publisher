@@ -1,88 +1,87 @@
-# 今日头条云端自动发文项目（v0.3）
+# 今日头条云端发布器：人工写稿 / 自动排版发布
 
-目标：不用本地电脑、VPS 或 self-hosted runner。GitHub 私有仓库为唯一持久化代码和状态源；Codex Cloud / Dot 负责热点调研、写作、复盘及维护；GitHub-hosted Actions 负责执行确定性的 Python + Playwright 程序。
+**不自动写文章。** 作者本人写好稿件与合法图片，直接上传 GitHub 私有仓库；GitHub-hosted Actions 在受控条件下将 Markdown 还原为图文并发布，不需要本地服务器。
 
-**当前验收边界：** 已具备真实 Chromium 的模拟工作流，不代表当前账号已经登录或能发布。未验证真实头条编辑器控件，默认禁止正式发布。头条正常识别账号后还可能要求当设备/浏览器最近 30 天未完成手机验证时再验证，此条件不是 Cookie 过期时间。不要用新的发文尝试来诊断未知状态。
+## 放在哪里？
 
-## 1. 仓库结构
+每篇文章一个独立文件夹，文件夹名以日期开头，可加主题，例如：
 
-- `toutiao.py`：v0.2 Cookie 登录、无界面浏览器、文章填写和立即发布控制器；
-- `cloud_job.py`：云端封装、持久化防重、审核摘要、周台账；
-- `.github/workflows/ci.yml`：仅运行离线模拟，push/PR/manual，绝不登录真实头条；
-- `.github/workflows/preflight.yml`：只读登录测试，手动或周二至周日北京时间 21:00；定时默认不执行，需 ENABLE_PREFLIGHT=true；
-- `.github/workflows/publish.yml`：只在 main 人工 dispatch，需已校准生产选择器、开启 ENABLE_PUBLISH、当日审核摘要正确、确认查重；
-- `.github/workflows/weekly.yml`：周一 21:00 私有台账报告；ENABLE_WEEK_REPORT=true 后才定时执行；
-- `.agents/skills/toutiao-workflow/SKILL.md`：Codex 创作和复盘规范；
-- `outbox/YYYY-MM-DD/`：候审文稿（非发布授权）；`state/publish-ledger.json`：远端持久化的非秘密发布尝试记录。
-- `research/`：已有写作策略和官方资料说明；本版本支持单封面，不宣称已经支持正文多图。
+    outbox/
+      2026-12-27-我的文章/
+        article.md
+        asset/
+          cover.jpg
+          01.png
+          02.png
+        publish.ready.json  # 最后才添加：代表作者明确授权发布
 
-所有 Actions 用 GitHub-hosted ubuntu-latest，而非 self-hosted。计划时间可能延迟。代码只处理经许可的平台流程，不使用未公开 API、不绕过任何验证码或设备验证。
+article.md 第一段为 # 标题（2–30 字），其余自然段、小标题 ## / ###、加粗、简单列表及引用。每张内文图片独立一行放在相关段落后：
 
-## 2. 第一次使用 GitHub Actions
+    # 我的真实文章标题
 
-1. 私有仓库默认分支为 main。检查 Actions 权限允许 GitHub-hosted runner；不要开放外部协作者或非信任工作流的凭据访问。
-2. 进入 Actions → Offline browser tests，确认 full suite 通过。
-3. 本人进入 Settings → Secrets and variables → Actions。仅在平台允许该会话复用的前提下，把有效的**本人授权** Cookie JSON（也支持本人合法登录后的头条号请求 Cookie header，固定仅限 mp.toutiao.com；完整 JSON 更适合校验及发布）保存为 Repository Secret：`TOUTIAO_COOKIES_JSON`；另设置非秘密变量 `TOUTIAO_ACCOUNT` 为实际头条昵称。不要将 Cookie 放进 Git、Issue、聊天、日志或工件。Secret 在授权的运行器代码中可见，只交给可信的受限工作流。无法正常认证时停止。
-4. 运行 Actions → Cloud login preflight (read-only) → Run workflow。它只打开官方后台确认账号名称，不创作、不上传、不发布；如失败需要确认真实账号登录/网络/验证。不要因只读测试成功就推断可发布。
-5. 受信任 main 的 state/preflight-request.json 可以明确请求 inspect-editor，仅进入文章编辑器观察控件结构，不填写、上传或发布；日志仅包含非秘密的控件元数据。
-6. 只读检查稳定后，可设置 `ENABLE_PREFLIGHT=true`，启用计划登录诊断。将 ENABLE_WEEK_REPORT=true 才启用周一台账汇总。如果希望不进行周期性认证检查，可继续保留手动方式。
+    第一段正文。
 
-不需要在自己的电脑安装 Python。GitHub 私有仓库的 hosted runner 使用账户配额，超出配额可能发生费用；确认额度后再开启定时运行。Codex Cloud 使用 ChatGPT 订阅的使用额度，额外 LLM API 若另用则另计。
+    ## 小标题
 
-## 3. Codex Cloud：热点、写作、迭代
+    这里是与第一张图有关的内容。
 
-在 Codex Desktop/Web 创建 Cloud Environment，连接此私有 GitHub 仓库，限制为 Only me；安装脚本：
+    ![图片说明](asset/01.png)
 
-```bash
-python -m pip install -r requirements.txt
-python -m playwright install --with-deps chromium
-python -m unittest discover -s tests -v
-```
+    这里继续写相关观点。
 
-环境初始测试不需要 Cookie，也不需要头条账号。发布环境后，使用 Work in → Cloud 而不是 This computer。首次手工运行并确认电脑关机也能执行。若 Scheduled 界面未明确提供 Cloud 执行，则不要误用绑定本地项目的桌面计划；使用 Dot 的云端调度或 GitHub-hosted Actions 作为运行层。
+    ![第二张图说明](asset/02.png)
 
-建议自动化提示：
-- 周二至周日 21:00（北京时间）：在此私有 GitHub 仓库应用 `$toutiao-workflow`，研究当日真实热榜、核验事实和来源，写一篇自然中文候审文章、备合法封面，提交候审 bundle（不提交头条），返回完整稿件与实际封面审核摘要；无法核验来源、账号权限或稿件质量就跳过。
-- 周一 21:00：只读统计上周实际公开作品、展现、阅读、完成率、收益（按账号实际可用字段）。没有真实平台访问时只看 GitHub 的执行台账，把平台流量和收益标为未知；提出下一周优化措施，不改变生产权限和开关。
+    这里是结尾。
 
-用户确认具体稿件后，才提交且只提交这一版。当前的 GitHub 正式发布工作流采用人工 dispatch（而非无需确认的夜间自动发布），是为满足作者审核及实际平台验收。研究和复盘的 Codex 定时任务需要另外在其云端运行环境中设置、验证，仓库 YAML 不会自动启动 Codex，也不会冒充已设置相关 AI 任务。
+- 图片使用 asset/相对文件名，不用外链、绝对路径或其他目录。封面建议 cover.jpg，也支持 cover.png/webp；图片按位置编号。作者需拥有使用权。
+- 程序解析为有序文字块和图片块，使用原生富文本粘贴与平台图片上传操作，逐块核对文字、图片顺序和数量。未知或不一致即停止，不会把图片集中堆在末尾或提交半截文章。
+- 支持第一行 H1、正文 H2/H3、普通段落、强调、普通链接、简单列表、引用、独立图片。其他格式（原始 HTML、表格、代码块或文字行中的图片）暂时拒绝，不悄悄丢内容。
+- 离线预览命令：python publish_bundle.py preview --folder 2026-12-27-我的文章 --output outbox/2026-12-27-我的文章/preview.html。这不会访问头条。Markdown 仍是唯一正文源。
 
-## 4. 候审稿件与摘要
+## 什么时候自动发布？
 
-用完整正文、封面、真实来源和权利记录生成下面这种清单。示例故意不给可发布内容/图像。
+1. 先把完整 article.md 与 asset/ 上传到 main 分支的文章目录。只上传文章不会发布。
+2. 作者本人检查正文、配图和版式，确认独立创作、不包含 AI 生成文字或图片、拥有素材使用权、未重复发布、符合头条首发及72小时独家条件。
+3. 最后在同一目录 **新建** publish.ready.json（模板见 examples/human-article/publish.ready.example.json。按真实情况填写，不需要手工算哈希）。
 
-```json
-{
-  "date": "YYYY-MM-DD",
-  "title": "实际文章标题",
-  "body": "article.txt",
-  "cover": "cover.png",
-  "ai": true,
-  "sources": ["https://example.invalid/replace-with-verified-source"],
-  "cover_rights": "实际的合法使用依据",
-  "body_sha256": "正文原始文件字节的 SHA256",
-  "cover_sha256": "封面原始文件字节的 SHA256"
-}
-```
+示例（仅用于真的符合条件的人写原创稿）：
 
-用 `python cloud_job.py review --date YYYY-MM-DD` 计算审核摘要。审核必须看实际稿件和封面，不是只看哈希。正文和封面的哈希都要以当前文件字节计算；改任何清单内容或文件会导致原批准摘要失效。
+    {
+      "ready": true,
+      "reviewed": true,
+      "checked_duplicates": true,
+      "images_authorized": true,
+      "human_written": true,
+      "ai": false,
+      "original": true,
+      "first_release": true,
+      "exclusive_72h": true,
+      "cover": "asset/cover.jpg"
+    }
 
-## 5. 真实发布验收与启用
+如果不要求首发，把 first_release 和 exclusive_72h 改为 false。每次仅允许一个新建 ready 文件；修改旧标记、重复上传不会触发再次发布。程序校验实际资产，计算整个版本的哈希并在任何可能提交前持久写入远端台账。提交未知时禁止重试，先查平台。
 
-- 由账号本人完成正常登录和验证，再现场校准 `selectors.production.json`（从 example 复制并针对真实 UI）。选中广告收益、如实 AI 标识、保持不首发/不定时/不额外同步；不得为了找到选项而加入新协议、购买推广或修改权限。
-- 首先用无发布的 check-login、prepare 验证界面及账号，确认封面显示、正文逐字回读、成功反馈与验证码控制。当前仓库故意不提供虚构“生产选择器”。如果平台控件不能可靠验证，停止，不启用。
-- 经过实际验收并由本人明确授权后，设置变量 `ENABLE_PUBLISH=true`。每次打开 Publish exactly one reviewed article → Run workflow，输入本次日期、用户已核对的 `review_sha256`，确认平台作品管理未发现相同稿件，随后提交。周一拒绝发文；跨日期、变更任何稿件内容或没有审核摘要均不提交。
-- GitHub Contents API 上的远端防重台账在启动可能触发真实提交的程序之前通过旧 SHA 校验并写入。网络异常、提交失败或结果不明会保留记录，不自动重试；不同运行器也能防重。同账号当天、相同标题或相同正文的历史尝试均拒绝再次提交。不随意删除或修改历史记录。需要检查真实平台的审核、公开状态并人工处理。
-- 提交反馈不保证公开。状态台账不会记录 Cookie、正文、截图、收益或用户昵称本身，仅保存账户哈希/稿件指纹、日期、运行编号和提交反馈状态。
+**正式发布尚未启用：** 真实账号 Cookie 登录成功；真实文章编辑器已识别；正文图片上传、封面确认、预览并发布二次确认尚需完成实际验收。没有伪造的 selectors.production.json，ENABLE_PUBLISH 保持关闭。当前可先上传 article.md / asset/，但不要添加真实发布标记，直至另行通知。
 
-## 6. 测试
+## 发布选项
 
-```bash
-python -m pip install -r requirements.txt
-python -m playwright install --with-deps chromium
-python -m unittest discover -s tests -v
-```
+- 开启普通头条广告收益，不购买推广；其他不适用可选项关闭，包括赞赏、额外同步、虚构演绎，不使用定时发布。
+- 本人独立原创且符合条件的稿件按标记开启头条首发；若有独立原创按钮才勾选。现场已观察到头条首发按钮，独立声明原创未确认。
+- 不包含 AI 创作的文字或者图片时，AI 声明关闭；如果作品含 AI 生成成分，必须如实标识，不能声明为人工原创或头条首发，本入口不自动发布这类稿件。
+- 任何额外必需声明必须真实，不能隐瞒。遇登录/安全验证/上传/版面/读回异常，保留稿件并停止；未知状态拒绝重试。
+- 提交成功不等于文章公开。官方规则：[原创](https://baike.toutiao.com/detail/242/243/0)；[首发](https://baike.toutiao.com/detail/242/566/0)；[信用分](https://baike.toutiao.com/detail/236/470/0)；[AI 标识](https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm)。
 
-用 TEST_CHROMIUM 指定已安装的 Chromium/Headless Shell 也可以。所有测试（包括 check-login、模拟发布、未知结果防重、安全验证）使用固定虚构内容或完全拦截外部网络的 HTML fixture，不读取真正凭据，不触发真实发布。
+## 云端工作流
 
-参考：[Codex 云环境](https://learn.chatgpt.com/docs/environments/cloud-environments)、[定时任务](https://learn.chatgpt.com/docs/automations?surface=codex)、[GitHub-hosted runners](https://docs.github.com/en/actions/how-tos/manage-runners/github-hosted-runners/use-github-hosted-runners)、[Secret](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)、[头条图文发布](https://baike.toutiao.com/detail/211/212/214)。
+- CI：运行离线真实浏览器与模拟编辑器 fixture，不使用实际账号。
+- Preflight：只读账号/控件探查；Cookie 仅通过 GitHub Actions Secrets。
+- publish-on-ready：仅仓库本人 main 直接 push 新增一个 ready 文件且 ENABLE_PUBLISH=true 后运行。先检查生产控件、登录、文件与哈希，记录远端发布尝试，再按 Markdown 原位置填图文。
+- Legacy text-only publisher 禁用。自动写作已停止。周一独立只读复盘不参与发布。
+
+验证命令：
+
+    python -m pip install -r requirements.txt
+    python -m playwright install --with-deps chromium
+    python -m unittest discover -s tests -v
+
+测试使用虚构内容和拦截外网的模拟页面，不上传实际文章。

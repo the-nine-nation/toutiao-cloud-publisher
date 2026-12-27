@@ -1,7 +1,5 @@
-# Candidate articles
+# 人工文章文件夹
 
-Create one subdirectory per China date (YYYY-MM-DD). Files are private, pending approval, not published merely because committed.
+一篇文章放入 outbox/YYYY-MM-DD-主题/，article.md 第一段 # 标题，正文图片用独立 Markdown 相对引用 ![说明](asset/01.png)，图片与封面一并放在同级 asset/。
 
-Each bundle contains:
-- manifest.json, article.txt, cover.png (or JPG/WEBP). Use real sources and cover rights.
-- Manifest hashes must match the actual bytes. Generate review digest with `python cloud_job.py review --date YYYY-MM-DD`. Owner must review text and the actual cover, then approve that exact digest in the manual Publish workflow. No demo article is provided as a live publishable bundle.
+仅作者本人最后新增 publish.ready.json 才授权自动发布（示例位于 examples/human-article）。直到确认正式发布功能已验收启用前，只上传 article.md 和 asset/，不要加真实 ready 标记。不能由自动化写稿任务或助手替作者创建发布标记。

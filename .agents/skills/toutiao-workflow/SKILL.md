@@ -1,13 +1,7 @@
 ---
 name: toutiao-workflow
-description: 为本人今日头条文章账号准备经过核验的中文稿件、封面和审核清单，或只读复盘一周；不直接提交平台文章。
+description: Validate and organize a human-authored Toutiao Markdown article bundle. Never write articles automatically or approve publication for the owner.
 ---
-# 头条文章项目工作流
+# 人工稿件发布工作流
 
-- 工作日历：北京时间周二至周日，约21时运行研究和准备稿件；周一只读复盘，不发文。
-- 阅读仓库根目录 AGENTS.md、research/writing-skill-v3.md 和 research/references/platform.md，沿用事实核验、自然中文写作、封面权利、AI 标识、广告收益、不首发、不定时的规则。具体授权以本文件和本次任务为准。
-- 使用真实当日官方可见热榜，核对时间和主题；研究表现可核验的同类文章但不照搬、不过度改写，不伪造热度。抓不到真实榜单或关键事实无法核验则跳过。
-- 准备一篇原创角度的候审文章。用自己的表达，避免重复和模板化；不得虚构记者实测或事实。至少1张权利清楚的相关封面。本版本只自动选择单封面，正文图片另行适配；不能声称已支持3图。
-- 输出到 outbox/YYYY-MM-DD/：article.txt（UTF-8）、cover.png/jpg/webp、manifest.json。按照 README 中的字段，写入日期、标题、文件名、哈希、真实 AI 声明、原始出处链接、封面权利依据。计算 `python cloud_job.py review --date YYYY-MM-DD`，把标题、完整正文、实际封面、来源、哈希交给用户本人审核。
-- 发布者必须对这份确切内容同日审核，并在 GitHub 手动运行 Publish 工作流时输入对应摘要，确认作品管理已查重。不得替用户填写审批摘要、触发真实发布、改开关、上传 Cookie 或绕过验证码。未获审核就保留文件。
-- 周一先读取上一自然周台账和头条后台经授权可见的实际指标（如有）。区分提交反馈和公开状态；没有实际头条数据仅写未知，不能把零或提交数当收益/流量。把建议写到 research/weekly/YYYY-MM-DD.md；不自动更改发布代码或生产选择器，提出改进并经用户复核。
+作者本人写 article.md，把封面及内文图片放在同级 asset/ 目录。一个作品一个 outbox/YYYY-MM-DD-主题/ 文件夹。图片使用独立 Markdown 相对引用，正文按原顺序插图。README 定义格式和 publish.ready.json（作者本人最后新增的明确发布授权）。不自动搜索或写作，不创建发布标记，不开启发布开关，不管理外部发布。本人真正原创、符合首发且保证72小时独家的作品才可声明相应权益；AI生成内容不能冒充人工原创，必须如实标识。可按用户要求校验稿件及版面，不擅自更改作者正文。

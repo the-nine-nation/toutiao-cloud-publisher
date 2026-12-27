@@ -1,4 +1,4 @@
-name: Publish exactly one reviewed article
+name: Legacy text-only publisher (disabled)
 on:
   workflow_dispatch:
     inputs:
@@ -23,7 +23,7 @@ concurrency:
 jobs:
   publish:
     # Deliberately disabled until site selectors and live login are verified.
-    if: github.ref == 'refs/heads/main' && vars.ENABLE_PUBLISH == 'true' && inputs.checked_duplicates
+    if: ${{ false }}  # superseded by human Markdown ready-marker workflow
     permissions:
       contents: write # Only the durable publish ledger needs write access.
     runs-on: ubuntu-latest
