@@ -595,9 +595,28 @@ def fill_article(fields, title, body):
         raise Stop("编辑器已有不同内容，避免覆盖旧草稿；请打开空白文章。")
     if not any(existing):
         fields[0].fill(title)
-        fields[1].fill(body)
-    if not verify_content(fields, title, body):
-        raise Stop("回读与输入不一致；保留页面，不提交。")
+        target = fields[1]
+        # ProseMirror needs native paragraph boundaries and input events.
+        # Work only in the verified empty editor; no blanket document selection.
+        if target.evaluate("(e) => e.isContentEditable") is True:
+            target.click(timeout=5000)
+            if not target.evaluate("(e) => e === document.activeElement || e.contains(document.activeElement)"):
+                raise Stop("正文编辑器未获得焦点，未继续输入。")
+            for i, line in enumerate(body.replace("\r\n","\n").replace("\r","\n").split("\n")):
+                if i:
+                    target.press("Enter")
+                if line:
+                    target.page.keyboard.insert_text(line)
+        else:
+            target.fill(body)
+    # Framework can update its DOM on the next render cycle.
+    for _ in range(6):
+        if verify_content(fields,title,body):
+            return
+        time.sleep(.2)
+    title_ok = normalized(value(fields[0])) == normalized(title)
+    body_ok = normalized(value(fields[1])) == normalized(body)
+    raise Stop(f"回读与输入不一致；标题核对={title_ok}，正文核对={body_ok}，保留页面，不提交。")
 
 
 def option_locator(page, c, key, label):

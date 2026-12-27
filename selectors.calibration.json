@@ -16,5 +16,14 @@
   ],
   "ai": [
     "label.byte-checkbox.checkbot-item.checkbox-with-tip:has-text('引用AI')"
+  ],
+  "first": [
+    "div.exclusive-checkbox-wraper > label.byte-checkbox.checkbot-item.checkbox-with-tip:has-text('头条首发')"
+  ],
+  "publish": [
+    "div.publish-footer.inline-editor button.byte-btn.byte-btn-primary.byte-btn-size-large:has-text('预览并发布')"
+  ],
+  "schedule": [
+    "div.publish-footer.inline-editor button:has-text('定时发布')"
   ]
 }
