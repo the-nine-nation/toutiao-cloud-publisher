@@ -58,6 +58,15 @@ def await_upload(page,c,verified,confirm_names=("确定","确认","完成","插�
     for _ in range(40):
         official(page);security(page,c)
         if verified():return
+        # Confirm button observed on the real platform after upload. Exact
+        # scope and exact visible text are necessary; no generic submit button.
+        direct=page.locator(".upload-image-panel .footer .confirm-btns button:text-is('确定')")
+        if direct.count()==1 and direct.is_visible() and direct.is_enabled() and "upload_confirm" not in clicked:
+            clicked.add("upload_confirm")
+            direct.click(timeout=5000)
+            print("TT_STAGE=IMAGE_DIALOG_CONFIRMED")
+            time.sleep(.5)
+            continue
         scope=upload_scope(page)
         if scope is not None:
             btn=visible_exact_button(page,confirm_names,scope)

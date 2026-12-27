@@ -97,6 +97,9 @@ def fill_markdown(page,fields,bundle,c,upload=inline_upload):
                 break
             time.sleep(.3)
         else:
+            actual=editor_sequence(body);target=expected_sequence(expected)
+            print("TT_STAGE=LAYOUT_READBACK_MISMATCH")
+            print("TT_UPLOAD_UI_JSON="+__import__("json").dumps({"block":i+1,"actual_lengths":[-1 if x=="<IMAGE>" else len(x) for x in actual],"expected_lengths":[-1 if x=="<IMAGE>" else len(x) for x in target]}))
             raise Stop(f"Markdown 第 {i+1} 个块读回顺序或文本不一致；停止且保留草稿。")
     if normalized(value(title))!=normalized(bundle["title"]) or editor_sequence(body)!=expected_sequence(bundle["blocks"]):
         raise Stop("图文最终顺序和标题未通过核对。")
