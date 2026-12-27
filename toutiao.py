@@ -684,6 +684,18 @@ def inspect_test_publication(page,c,account):
             break
         time.sleep(.5)
     result["status_candidates"]=sorted(set(result["status_candidates"]))
+    if not result["title_matches"]:
+        # Metadata only; do not print other article titles or any input values.
+        result["filter_controls"]=page.evaluate("""()=>{
+          const labels=['全部','文章','图文','草稿','草稿箱','已发布','审核中','待审核','审核未通过','未通过','搜索','查询','作品管理','内容管理','全部作品','全部状态'];
+          const visible=e=>!!(e.getClientRects().length && getComputedStyle(e).visibility!=='hidden');
+          return Array.from(document.querySelectorAll('button,a,[role=tab],input,[role=combobox],select,span,div')).filter(e=>{
+            const txt=(e.innerText||'').trim();
+            return visible(e)&&(e.matches('input,select,[role=combobox]')||labels.includes(txt));
+          }).slice(0,80).map(e=>({tag:e.tagName,role:e.getAttribute('role'),type:e.getAttribute('type'),
+            classes:Array.from(e.classList).slice(0,6),text:labels.includes((e.innerText||'').trim())?(e.innerText||'').trim():'',
+            placeholder:(e.getAttribute('placeholder')||'').slice(0,60),selected:e.getAttribute('aria-selected')}));
+        }""")
     return result
 
 
