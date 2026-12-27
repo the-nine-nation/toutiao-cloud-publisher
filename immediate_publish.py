@@ -60,14 +60,14 @@ class UploadLedger(GitHubLedger):
                      "body_hash":article["body_hash"],"bundle":article["digest"],"run":run_id,"status":"attempted_unconfirmed","at":local_now().isoformat()})
         self.save(rows,version,"Record approved owner upload attempt [skip ci]")
 
-def run_upload(root,cookie,account,folder):
+def run_upload(root,cookie,account,folder,prepare_only=False):
     with tempfile.TemporaryDirectory(prefix="tt-private-") as td:
         base=Path(td)
         p=base/"cookies.json"
         with os.fdopen(os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"w",encoding="utf8") as f:
             f.write(cookie)
         env={k:v for k,v in os.environ.items() if k not in {"TOUTIAO_COOKIES_JSON","GH_TOKEN","GITHUB_TOKEN","ACTIONS_RUNTIME_TOKEN"}}
-        args=[sys.executable,str(root/"publish_bundle.py"),"--root",str(root),"--cookies",str(p),"--profile",str(base/"profile"),"--headless","publish","--folder",folder,"--account",account]
+        args=[sys.executable,str(root/"publish_bundle.py"),"--root",str(root),"--cookies",str(p),"--profile",str(base/"profile"),"--headless","--selectors",str(root/"selectors.production.json"),"prepare" if prepare_only else "publish","--folder",folder,"--account",account]
         try:
             result=subprocess.run(args,cwd=root,env=env,capture_output=True,timeout=260)
         except (OSError,subprocess.TimeoutExpired):
@@ -82,7 +82,7 @@ def run_upload(root,cookie,account,folder):
                     if isinstance(obj,dict): print(line.split("=",1)[0]+"="+json.dumps(obj,ensure_ascii=False))
                 except ValueError:pass
         if result.returncode==0:
-            return 0,"submitted_feedback"
+            return 0,"prepared_verified" if prepare_only else "submitted_feedback"
         print("UPLOAD_DIAGNOSTIC="+login_diagnostic(result.stdout+b"\n"+result.stderr))
         if not (base/"profile-journal.json").exists() and result.returncode==2:
             return 2,"pre_submit_failed"
@@ -116,6 +116,10 @@ def main():
         cookie,account=read_secret()
         if run_browser("check-login",ROOT,cookie,account,config=ROOT/"selectors.production.json"):
             raise Stop("登录未确认，未创建发布尝试。")
+        if test and json.loads((ROOT/REQUEST).read_text()).get("mode")=="prepare":
+            code,status=run_upload(ROOT,cookie,account,folder,prepare_only=True)
+            print("PREPARE_RESULT="+status.upper())
+            return code
         run=os.environ.get("GITHUB_RUN_ID","")+":"+os.environ.get("GITHUB_RUN_ATTEMPT","")
         if not re.fullmatch(r"\d+:\d+",run):raise Stop("无有效运行标识。")
         ledger=UploadLedger(REPO,os.getenv("GH_TOKEN"))
