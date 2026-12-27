@@ -87,7 +87,14 @@ def paste_html_block(page,body,b,restoration_slot=None):
               return s.isCollapsed && e.contains(s.anchorNode);
             }"""):
                 raise Stop("插图后还原段落光标未确认，停止。")
-        if not body.evaluate("e=>{const s=window.getSelection();return !!(s?.isCollapsed && e.contains(s.anchorNode));}"):
+        for _ in range(8):
+            if body.evaluate("e=>{const s=window.getSelection();return !!(s?.isCollapsed && e.contains(s.anchorNode));}"):
+                break
+            if restoration_slot is not None:
+                raise Stop("插图后还原段落光标未确认，停止。")
+            focus_end(body)
+            time.sleep(.1)
+        else:
             raise Stop("原生粘贴前编辑器选区未确认，停止。")
         page.keyboard.press("ControlOrMeta+v")
     except PWError:
