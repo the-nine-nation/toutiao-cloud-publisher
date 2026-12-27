@@ -94,7 +94,7 @@ def load_config(path):
 
 
 
-def cookies_from_header(raw):
+def cookies_from_header(raw, target_url=HOME):
     """Import only a single Cookie request header for the official creator host.
     
     DevTools can copy the label and value on separate lines, or wrap cookie
@@ -104,6 +104,8 @@ def cookies_from_header(raw):
     def fail(code):
         raise Stop("COOKIE_HEADER_" + code + "（Cookie 请求头格式不合法）")
 
+    if target_url not in (HOME,"https://image-tt-private.toutiao.com/"):
+        fail("WRONG_TARGET_HOST")
     if not isinstance(raw, str):
         fail("NOT_TEXT")
     raw = raw.strip(" \t\r\n\ufeff")
@@ -142,7 +144,7 @@ def cookies_from_header(raw):
                 fail("CONFLICTING_DUPLICATE")
             continue
         names[name] = val
-        cookies.append({"name":name,"value":val,"url":HOME,"secure":True,"httpOnly":True,"expires":-1})
+        cookies.append({"name":name,"value":val,"url":target_url,"secure":True,"httpOnly":True,"expires":-1})
     if not cookies:
         fail("EMPTY")
     return cookies
@@ -170,6 +172,12 @@ def read_cookies(path):
             raw = raw["cookies"]
         elif set(raw) in ({"cookie"}, {"Cookie"}):
             return cookies_from_header(raw.get("cookie", raw.get("Cookie")))
+        elif set(raw)=={"cookie_headers"}:
+            headers=raw["cookie_headers"]
+            hosts={"mp.toutiao.com":HOME,"image-tt-private.toutiao.com":"https://image-tt-private.toutiao.com/"}
+            if not isinstance(headers,dict) or "mp.toutiao.com" not in headers or not set(headers)<=set(hosts):
+                raise Stop("仅接受分别从头条创作者及私有图床实际请求中取得的 Cookie 请求头。")
+            return [c for host,header in headers.items() for c in cookies_from_header(header,hosts[host])]
         else:
             raise Stop("Cookie JSON 应包含 cookies 数组或 cookie 请求头。")
     if not isinstance(raw, list) or not raw:

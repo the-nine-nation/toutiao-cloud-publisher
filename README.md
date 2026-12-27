@@ -57,7 +57,7 @@ article.md 第一段为 # 标题（2–30 字），其余自然段、小标题 #
 ## 云端工作流
 
 - CI：运行离线真实浏览器与模拟编辑器 fixture，不使用实际账号。
-- Preflight：只读账号/控件探查；Cookie 仅通过 GitHub Actions Secrets。
+- Preflight：只读账号/控件探查；Cookie 仅通过 GitHub Actions Secrets。若图床返回403，参见 [一次性登录配置](COOKIE_SETUP.md)。
 - publish-on-ready：仓库本人 main 上传 Markdown 或图片即触发，ENABLE_PUBLISH=true 后运行；仅完整稿件、检查生产控件、登录、文件与哈希。先检查生产控件、登录、文件与哈希，记录远端发布尝试，再按 Markdown 原位置填图文。
 - publish-test：只接受用户明确指定的测试文章的精确版本；不以模拟文章对外发布。
 - Legacy text-only publisher 禁用。自动写作已停止。周一独立只读复盘不参与发布。
