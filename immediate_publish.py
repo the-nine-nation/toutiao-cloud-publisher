@@ -3,7 +3,7 @@ import json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 from article_bundle import owner_upload_bundle, BundleError
 from publish_bundle import require_production
-from cloud_job import GitHubLedger, local_now, read_secret, ROOT, run_browser, Stop
+from cloud_job import GitHubLedger, local_now, read_secret, ROOT, run_browser, Stop, login_diagnostic
 
 REPO="the-nine-nation/toutiao-cloud-publisher"
 OWNER="the-nine-nation"
@@ -78,6 +78,7 @@ def run_upload(root,cookie,account,folder):
                 print(line)
         if result.returncode==0:
             return 0,"submitted_feedback"
+        print("UPLOAD_DIAGNOSTIC="+login_diagnostic(result.stdout+b"\n"+result.stderr))
         if not (base/"profile-journal.json").exists() and result.returncode==2:
             return 2,"pre_submit_failed"
         return result.returncode,"unknown"

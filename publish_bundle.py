@@ -4,6 +4,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
+from urllib.parse import urlparse
 from pathlib import Path
 from playwright.sync_api import sync_playwright, Error as PWError
 
@@ -94,17 +96,33 @@ def main(argv=None):
                              "inline_images":sum(x.kind=="image" for x in b["blocks"]),
                              "digest":b["digest"],"assets":b["assets"]},ensure_ascii=False))
             return 0
+        print("TT_STAGE=BUNDLE_VALIDATED")
         c=require_production(root,b,args.selectors) if args.action=="publish" else load_config(args.selectors or root/"selectors.calibration.json")
+        print("TT_STAGE=CONFIG_LOADED")
         cookies=read_cookies(args.cookies) if args.cookies else None
+        print("TT_STAGE=COOKIE_PARSED")
         profile=args.profile.expanduser().resolve()
         journal=profile.parent/(profile.name+"-journal.json")
         with profile_lock(profile),browser_profile(profile,cookies is not None) as run_profile,sync_playwright() as pw:
             ctx=pw.chromium.launch_persistent_context(str(run_profile),headless=args.headless,locale="zh-CN",viewport={"width":1440,"height":1000})
+            print("TT_STAGE=BROWSER_LAUNCHED")
             try:
                 if cookies is not None:import_cookies(ctx,cookies)
                 page=ctx.pages[0] if ctx.pages else ctx.new_page()
                 page.goto(HOME,wait_until="domcontentloaded",timeout=45000)
+                print("TT_STAGE=HOME_LOADED")
+                for _ in range(30):
+                    try:
+                        official(page)
+                        if "/auth/" not in urlparse(page.url).path:
+                            loc=configured(page,c,"account")
+                            if loc is not None and normalized(loc.inner_text())==normalized(args.account):
+                                break
+                    except PWError:
+                        pass
+                    time.sleep(.4)
                 verify_account(page,c,args.account,noninteractive=True)
+                print("TT_STAGE=ACCOUNT_VERIFIED")
                 security(page,c)
                 page,fields=find_editor(page,c,noninteractive=True)
                 print("TT_STAGE=EDITOR_VERIFIED")
@@ -133,6 +151,7 @@ def main(argv=None):
                 return 0 if read_journal(journal)[-1]["state"]=="submitted" else 3
             finally:ctx.close()
     except (BundleError,Stop,PWError,OSError,ValueError) as exc:
+        print("TT_STAGE="+("BUNDLE_ERROR" if isinstance(exc,BundleError) else "GUARD_STOP" if isinstance(exc,Stop) else "PLAYWRIGHT_ERROR" if isinstance(exc,PWError) else "IO_OR_VALUE_ERROR"))
         print("停止："+(str(exc) if isinstance(exc,(BundleError,Stop)) else "输入、浏览器或本地配置失败。"),file=sys.stderr)
         return 2
 
