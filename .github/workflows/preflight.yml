@@ -1,6 +1,9 @@
 name: Cloud login preflight (read-only)
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['state/preflight-request.json']
   schedule:
     # Tuesday-Sunday 21:00 China time. Runner may be delayed.
     - cron: "0 13 * * 2-6,0"
@@ -11,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.ENABLE_PREFLIGHT == 'true')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' || vars.ENABLE_PREFLIGHT == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
