@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from article_bundle import expected_sequence, asset_path
+from article_bundle import expected_sequence, asset_path, Block
 from toutiao import Stop, PWError, configured, official, security, value, normalized, verify_content
 
 
@@ -133,7 +133,16 @@ def fill_markdown(page,fields,bundle,c,upload=inline_upload):
     title.fill(bundle["title"])
     body.click(timeout=5000)
     expected=[]
-    for i,block in enumerate(bundle["blocks"]):
+    # A contiguous Markdown text section is one rich-text paste, including its
+    # native paragraph boundaries. This avoids needless clipboard/focus races.
+    groups=[]
+    for item in bundle["blocks"]:
+        if groups and item.kind=="text" and groups[-1][0].kind=="text":
+            groups[-1].append(item)
+        else:
+            groups.append([item])
+    for i,group in enumerate(groups):
+        block=group[0] if group[0].kind=="image" else Block("text","\n".join(x.text for x in group),"\n".join(x.html for x in group))
         official(page);security(page,c)
         focus_end(body)
         # New paragraph, not a batch attachment: preserve source position.
@@ -181,7 +190,7 @@ def fill_markdown(page,fields,bundle,c,upload=inline_upload):
                         raise Stop("插图后还原段落光标未确认，停止。")
                     paste_html_block(page,body,expected[-1],restoration_slot=slot)
                     print("TT_STAGE=PREVIOUS_PARAGRAPH_RESTORED")
-        expected.append(block)
+        expected.extend(group)
         for _ in range(10):
             if editor_sequence(body)==expected_sequence(expected):
                 break
