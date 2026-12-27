@@ -20,6 +20,8 @@ def editor_sequence(body):
         // The real editor adds an error/loading UI beside the actual pgc-img.
         // Do not count these UI assets as manuscript images.
         if(e.matches('.img-loading-container') || e.closest('.img-loading-container'))return;
+        // MASK is the editor-only overlay of the observed image widget, not a caption.
+        if(e.tagName==='MASK' && e.parentElement?.querySelector('img'))return;
         if(e.tagName==='IMG'){flush();seq.push('<IMAGE>');return;}
         if(e.matches('button,script,style,[role=button],[aria-hidden=true]'))return;
         if(e.getAttribute('contenteditable')==='false' && !e.querySelector('img'))return;
@@ -65,17 +67,22 @@ def paste_html_block(page,body,b):
         raise Stop("浏览器 HTML 粘贴未确认；不尝试覆盖编辑器或降级为不完整文章。") from None
 
 
+IMAGE_ANCHOR = "TT_IMAGE_ANCHOR_7E2C"
+
 def image_anchor(body):
-    """Place the caret in the final empty paragraph before opening the image dialog."""
-    p=body.locator(":scope > p").last
-    if not p.count() or not p.evaluate("e=>e===e.parentElement.lastElementChild && !e.innerText.trim() && !e.querySelector('img')"):
-        raise Stop("图片前缺少可核实的独立空段落，停止。")
-    p.click(timeout=5000)
-    if not p.evaluate("""e=>{
-      const s=window.getSelection();
-      return s && s.isCollapsed && e.contains(s.anchorNode) && e.contains(s.focusNode);
-    }"""):
-        raise Stop("图片插入光标未定位到独立空段落，停止。")
+    """Use a temporary paragraph as the editor's replace-on-image target."""
+    if IMAGE_ANCHOR in body.inner_text():
+        raise Stop("图片临时占位符已存在，停止。")
+    body.page.keyboard.insert_text(IMAGE_ANCHOR)
+    # The live editor replaces its most recent nonempty paragraph when an image
+    # is confirmed. Verify that the paragraph it can replace is only the marker.
+    if not body.evaluate("""(e,marker)=>{
+      const s=window.getSelection(),n=s?.anchorNode;
+      const block=n?.nodeType===Node.TEXT_NODE?n.parentElement:n;
+      const p=block?.closest('p,div');
+      return !!(s?.isCollapsed && p && p.parentElement===e && p.innerText.trim()===marker);
+    }""",IMAGE_ANCHOR):
+        raise Stop("图片临时独立段落未验证，停止。")
 
 def layout_metadata(body):
     # Never return manuscript text; the structural metadata identifies editor UI.
