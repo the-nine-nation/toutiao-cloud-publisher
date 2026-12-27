@@ -34,12 +34,17 @@ def ready_images(body):
     # Broken, placeholder and transient local preview images do not count as verified uploads.
     return body.evaluate("""e => Array.from(e.querySelectorAll('img')).map(img=>({
         loaded:img.complete && img.naturalWidth>0 && img.naturalHeight>0,
+        classes:Array.from(img.classList||[]).slice(0,6),
+        parent_classes:Array.from(img.parentElement?.classList||[]).slice(0,6),
         src_kind:img.currentSrc.startsWith('https://')?'https':img.currentSrc.startsWith('http://')?'http':img.currentSrc.startsWith('blob:')?'blob':img.currentSrc.startsWith('data:')?'data':'other'
     }))""")
 
 
 def focus_end(body):
     body.press("ControlOrMeta+End")
+    if not body.evaluate("(e) => e === document.activeElement || e.contains(document.activeElement)"):
+        body.click(timeout=5000)
+        body.press("ControlOrMeta+End")
     if not body.evaluate("(e) => e === document.activeElement || e.contains(document.activeElement)"):
         raise Stop("正文编辑器未获得焦点。停止图文填入。")
 
@@ -68,9 +73,12 @@ def inline_upload(page,body,c,path):
     upload_file(page,c,path,c["inline_image_input"])
     def done():
         ims=ready_images(body)
-        if len(ims)>before+1:raise Stop("正文图片新增数量不一致。停止。")
+        if len(ims)>before+1:
+            print("TT_UPLOAD_UI_JSON="+__import__("json").dumps({"before":before,"image_count":len(ims),"images":ims}))
+            raise Stop("正文图片新增数量不一致。停止。")
         return len(ims)==before+1 and ims[-1]["loaded"] and ims[-1]["src_kind"]=="https"
     await_upload(page,c,done)
+    print("TT_STAGE=BODY_IMAGE_VERIFIED")
 
 
 def fill_markdown(page,fields,bundle,c,upload=inline_upload):
@@ -89,6 +97,7 @@ def fill_markdown(page,fields,bundle,c,upload=inline_upload):
             body.press("Enter")
         if block.kind=="text":
             paste_html_block(page,body,block)
+            print("TT_STAGE=TEXT_BLOCK_PASTED")
         else:
             upload(page,body,c,asset_path(bundle["folder"],block.asset))
         expected.append(block)
