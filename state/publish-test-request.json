@@ -1,6 +1,6 @@
 {
   "folder": "2026-12-27-少用社交媒体多修本心",
   "article_commit": "5c71c83d4aa828804006947d1ceb66a4ca31127f",
-  "retry": "Previous authorized test stopped before submission; atomically verify cover DOM rerender, with existing full prepare pass",
-  "requested_at": "2026-12-27T07:17:23.486Z"
+  "retry": "Previous test stopped before submission; allow normal dialog transition and record precise safe error location",
+  "requested_at": "2026-12-27T07:20:44.586Z"
 }
