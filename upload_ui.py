@@ -1,5 +1,5 @@
 """Image-dialog interaction with verified controls and bounded visible choices."""
-import time
+import time, json, re
 from toutiao import Stop, security, official, configured
 
 def visible_exact_button(page, names, scope=None):
@@ -8,7 +8,7 @@ def visible_exact_button(page, names, scope=None):
     base=scope or page
     found=[]
     for name in names:
-        q=base.get_by_role("button",name=name,exact=True)
+        q=base.get_by_role("button",name=re.compile(r"^"+re.escape(name)+r"(?:[（(]\d+[）)])?$"))
         for i in range(q.count()):
             el=q.nth(i)
             if el.is_visible() and el.is_enabled():
@@ -51,7 +51,7 @@ def upload_file(page,c,path,input_selectors):
             return
     raise Stop("图片上传弹窗未出现唯一文件控件。")
 
-def await_upload(page,c,verified,confirm_names=("确定","确认","完成","插入","插入图片","确认插入","使用图片","添加图片")):
+def await_upload(page,c,verified,confirm_names=("确定","确认","完成","插入","插入图片","确认插入","使用图片","添加图片","插入正文","确认添加","选定","使用","下一步","确定上传","保存")):
     # Use only the exact live, visible label inside the upload scope or a
     # visible modal; no guessed click or generic page-wide publish action.
     clicked=set()
@@ -80,6 +80,20 @@ def await_upload(page,c,verified,confirm_names=("确定","确认","完成","插�
         time.sleep(.5)
     # Only safe control names and counts for next calibration, not user text or URLs.
     print("TT_STAGE=IMAGE_CONFIRMATION_UNVERIFIED")
+    probe=page.evaluate(r"""() => {
+      const safe=x=>/^[A-Za-z0-9_:-]{1,80}$/.test(x);
+      const visible=e=>!!(e.getClientRects().length && getComputedStyle(e).visibility!=='hidden');
+      const cls=e=>Array.from(e?.classList||[]).filter(safe).slice(0,8);
+      const out=[];
+      for(const e of document.querySelectorAll('button,[role=button],input[type=file],[class*=footer],[class*=dialog],[class*=modal],[class*=upload],[class*=crop]')){
+        if(!visible(e)||e.closest('.ProseMirror'))continue;
+        const tag=e.tagName.toLowerCase(); const txt=(e.innerText||'').trim();
+        const label=(txt.length<=30 && /^(?:上传|插入|确定|确认|完成|选择|使用|添加|返回|取消|关闭|预览|发布|保存|已选|下一步|裁剪|选中|重新|继续|本地)/.test(txt))?txt:null;
+        if(out.length<100 && (label || tag==='input' || tag==='button' || cls(e).some(x=>/dialog|modal|upload|crop/.test(x))))out.push({tag,classes:cls(e),label,disabled:!!e.disabled,parent:cls(e.parentElement),grandparent:cls(e.parentElement?.parentElement)});
+      }
+      return {controls:out,image_count:document.querySelectorAll('.ProseMirror img').length};
+    }""")
+    print("TT_UPLOAD_UI_JSON="+json.dumps(probe,ensure_ascii=False))
     raise Stop("图片没有获得上传完成和可读回确认，停止。")
 
 def cover_upload(page,c,cover):
