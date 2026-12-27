@@ -87,6 +87,41 @@ def load_config(path):
 
 
 
+def cookies_from_header(raw):
+    """Strict import of the owner's Cookie request header for mp.toutiao.com only.
+    
+    A request header has no expiry/domain metadata. Use secure host-scoped, 
+    HttpOnly session cookies; do not grant access to additional domains.
+    """
+    if not isinstance(raw, str):
+        raise Stop("Cookie 请求头格式不合法。")
+    raw = raw.strip()
+    if raw.lower().startswith("cookie:"):
+        raw = raw.split(":", 1)[1].strip()
+    if not raw or any(c in raw for c in ("\r", "\n", "\x00")):
+        raise Stop("Cookie 请求头格式不合法。")
+    parts = raw.split(";")
+    if parts and not parts[-1].strip():
+        parts.pop()
+    cookies = []
+    names = set()
+    attributes = {"domain", "path", "expires", "max-age", "secure", "httponly", "samesite", "partitioned"}
+    for part in parts:
+        name, sep, value = part.strip().partition("=")
+        if not sep or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name) or name.lower() in attributes:
+            raise Stop("Cookie 请求头格式不合法（仅接受 Cookie，不接受 Set-Cookie 属性）。")
+        if name in names:
+            raise Stop("Cookie 请求头含重复名称，请使用完整 Cookie JSON 格式。")
+        # RFC6265 cookie-octet, including '=' in values. Reject quotes, delimiters and whitespace.
+        if not re.fullmatch(r"[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]*", value):
+            raise Stop("Cookie 请求头含不支持的字符；请使用完整 Cookie JSON。")
+        names.add(name)
+        cookies.append({"name":name,"value":value,"url":HOME,"secure":True,"httpOnly":True,"expires":-1})
+    if not cookies:
+        raise Stop("Cookie 请求头格式不合法。")
+    return cookies
+
+
 def read_cookies(path):
     """Import only a user-supplied Toutiao cookie file; never inspect browser stores."""
     try:
@@ -95,11 +130,22 @@ def read_cookies(path):
             raise Stop("Cookie 文件不存在或过大。")
         if os.name == "posix" and stat.S_IMODE(path.stat().st_mode) & 0o077:
             raise Stop("Cookie 文件权限过宽，请先 chmod 600，再运行。")
-        raw = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, UnicodeError, ValueError):
-        raise Stop("无法读取 Cookie JSON 文件。") from None
+        content = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError):
+        raise Stop("无法读取 Cookie 文件。") from None
+    try:
+        raw = json.loads(content)
+    except ValueError:
+        return cookies_from_header(content)
+    if isinstance(raw, str):
+        return cookies_from_header(raw)
     if isinstance(raw, dict):
-        raw = raw.get("cookies")
+        if "cookies" in raw:
+            raw = raw["cookies"]
+        elif set(raw) in ({"cookie"}, {"Cookie"}):
+            return cookies_from_header(raw.get("cookie", raw.get("Cookie")))
+        else:
+            raise Stop("Cookie JSON 应包含 cookies 数组或 cookie 请求头。")
     if not isinstance(raw, list) or not raw:
         raise Stop("Cookie JSON 应为非空数组，或包含 cookies 数组的 storage_state 文件。")
     allowed = []

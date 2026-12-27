@@ -22,7 +22,7 @@
 
 1. 私有仓库默认分支为 main。检查 Actions 权限允许 GitHub-hosted runner；不要开放外部协作者或非信任工作流的凭据访问。
 2. 进入 Actions → Offline browser tests，确认 full suite 通过。
-3. 本人进入 Settings → Secrets and variables → Actions。仅在平台允许该会话复用的前提下，把有效的**本人授权** Cookie JSON 保存为 Repository Secret：`TOUTIAO_COOKIES_JSON`；另设置非秘密变量 `TOUTIAO_ACCOUNT` 为实际头条昵称。不要将 Cookie 放进 Git、Issue、聊天、日志或工件。Secret 在授权的运行器代码中可见，只交给可信的受限工作流。无法正常认证时停止。
+3. 本人进入 Settings → Secrets and variables → Actions。仅在平台允许该会话复用的前提下，把有效的**本人授权** Cookie JSON（也支持本人合法登录后的头条号请求 Cookie header，固定仅限 mp.toutiao.com；完整 JSON 更适合校验及发布）保存为 Repository Secret：`TOUTIAO_COOKIES_JSON`；另设置非秘密变量 `TOUTIAO_ACCOUNT` 为实际头条昵称。不要将 Cookie 放进 Git、Issue、聊天、日志或工件。Secret 在授权的运行器代码中可见，只交给可信的受限工作流。无法正常认证时停止。
 4. 运行 Actions → Cloud login preflight (read-only) → Run workflow。它只打开官方后台确认账号名称，不创作、不上传、不发布；如失败需要确认真实账号登录/网络/验证。不要因只读测试成功就推断可发布。
 5. 只读检查稳定后，可设置 `ENABLE_PREFLIGHT=true`，启用计划登录诊断。将 ENABLE_WEEK_REPORT=true 才启用周一台账汇总。如果希望不进行周期性认证检查，可继续保留手动方式。
 

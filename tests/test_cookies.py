@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from playwright.sync_api import Error as PWError, sync_playwright
-from toutiao import Stop, import_cookies, read_cookies, main, browser_profile
+from toutiao import Stop, import_cookies, read_cookies, main, browser_profile, cookies_from_header
 
 DUMMY = {"name": "fixture_session", "value": "synthetic-demo-only", "domain": ".toutiao.com",
          "path": "/", "secure": True, "httpOnly": True, "sameSite": "lax"}
@@ -28,6 +28,23 @@ class CookieTests(unittest.TestCase):
             c = read_cookies(make_file(p, [DUMMY]))
             self.assertEqual(c[0]["sameSite"], "Lax")
             self.assertEqual(c, read_cookies(make_file(p, {"cookies": [DUMMY], "origins": []})))
+
+    def test_request_header_safe_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "cookies.json"
+            p.write_text("Cookie: fixture_one=foo%20bar; fixture_two=abc==", encoding="utf-8")
+            if os.name == "posix":
+                p.chmod(0o600)
+            cookies = read_cookies(p)
+            self.assertEqual(len(cookies), 2)
+            self.assertEqual(cookies[1]["value"], "abc==")
+            self.assertTrue(all(c["url"] == "https://mp.toutiao.com/" and c["httpOnly"] and c["secure"] for c in cookies))
+            self.assertEqual(read_cookies(make_file(p, {"cookie":"fixture_one=foo%20bar; fixture_two=abc=="})), cookies)
+
+    def test_header_rejects_injection_and_attributes(self):
+        for bad in ("a=x; Domain=.example.com", "a=x" + chr(13) + chr(10) + "Cookie: b=y", "a=x; a=y", "{broken json}", "Set-Cookie: a=x", "a=x y"):
+            with self.assertRaises(Stop):
+                cookies_from_header(bad)
 
     def test_reject_other_domain(self):
         with tempfile.TemporaryDirectory() as tmp:
