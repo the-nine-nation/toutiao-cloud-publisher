@@ -505,7 +505,7 @@ def inspect_editor_readonly(page, c, account):
         role:e.getAttribute('role')||null,
         icons:Array.from(e.querySelectorAll('svg,use')).slice(0,4).map(x=>({tag:x.tagName.toLowerCase(),classes:Array.from(x.classList||[]).filter(y=>rx.test(y)).slice(0,8),
           symbol:((x.getAttribute('href')||x.getAttribute('xlink:href')||'').startsWith('#')&&rx.test(x.getAttribute('href')||x.getAttribute('xlink:href')||''))?(x.getAttribute('href')||x.getAttribute('xlink:href')):null}))}:null;
-      const groups=Array.from(document.querySelectorAll('[role=toolbar],[class*=toolbar],[class*=tool-bar],[class*=Toolbar],[class*=ToolBar]')).filter(visible).slice(0,15);
+      const groups=Array.from(document.querySelectorAll('.syl-toolbar-tool,[role=toolbar],.syl-toolbar')).filter(visible).slice(0,60);
       return groups.map(g=>({group:shape(g),parent:shape(g.parentElement),items:Array.from(g.querySelectorAll('button,[role=button],a,[class*=item],[class*=Item],[class*=icon],[class*=Icon]')).filter(visible).slice(0,45).map(x=>({item:shape(x),parent:shape(x.parentElement)}))}));
     }""")
     return {"editor_recognized":recognized,"dashboard_controls":dashboard,"editor_controls":inspect_controls(editor,account),"toolbar_structure":toolbar}

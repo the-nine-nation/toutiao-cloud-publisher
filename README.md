@@ -1,6 +1,6 @@
 # 今日头条云端发布器：人工写稿 / 自动排版发布
 
-**不自动写文章。** 作者本人写好稿件与合法图片，直接上传 GitHub 私有仓库；GitHub-hosted Actions 在受控条件下将 Markdown 还原为图文并发布，不需要本地服务器。
+**不自动写文章。** 作者本人写好稿件与合法图片，直接上传 GitHub 私有仓库；GitHub-hosted Actions 每晚北京时间 21:00 在受控条件下将 Markdown 还原为图文并发布，不需要本地服务器。
 
 ## 放在哪里？
 
@@ -59,7 +59,7 @@ article.md 第一段为 # 标题（2–30 字），其余自然段、小标题 #
       "cover": "asset/cover.jpg"
     }
 
-如果不要求首发，把 first_release 和 exclusive_72h 改为 false。每次仅允许一个新建 ready 文件；修改旧标记、重复上传不会触发再次发布。程序校验实际资产，计算整个版本的哈希并在任何可能提交前持久写入远端台账。提交未知时禁止重试，先查平台。
+如果不要求首发，把 first_release 和 exclusive_72h 改为 false。每晚北京时间 21:00（GitHub cron UTC 13:00）检查当日日期开头的文件夹。没有 ready 标记就跳过，有多篇 ready 稿件就停止并提示；不会补发昨天稿件。上传或修改文件不立即发布。稿件在发布标记之后有改动时，作者必须重新审核并提交更新的标记（如增加 reviewed_at 字段）。程序校验实际资产，计算整个版本的哈希并在任何可能提交前持久写入远端台账。提交未知时禁止重试，先查平台。
 
 **正式发布尚未启用：** 真实账号 Cookie 登录成功；真实文章编辑器已识别；正文图片上传、封面确认、预览并发布二次确认尚需完成实际验收。没有伪造的 selectors.production.json，ENABLE_PUBLISH 保持关闭。当前可先上传 article.md / asset/，但不要添加真实发布标记，直至另行通知。
 
@@ -75,7 +75,7 @@ article.md 第一段为 # 标题（2–30 字），其余自然段、小标题 #
 
 - CI：运行离线真实浏览器与模拟编辑器 fixture，不使用实际账号。
 - Preflight：只读账号/控件探查；Cookie 仅通过 GitHub Actions Secrets。
-- publish-on-ready：仅仓库本人 main 直接 push 新增一个 ready 文件且 ENABLE_PUBLISH=true 后运行。先检查生产控件、登录、文件与哈希，记录远端发布尝试，再按 Markdown 原位置填图文。
+- publish-on-ready：每日北京时间 21:00（UTC 13:00），仅 main 分支且 ENABLE_PUBLISH=true 后运行；只读取当天唯一标记 ready 的文章，跨日延迟跳过。GitHub 调度可能延迟。先检查生产控件、登录、文件与哈希，记录远端发布尝试，再按 Markdown 原位置填图文。
 - Legacy text-only publisher 禁用。自动写作已停止。周一独立只读复盘不参与发布。
 
 验证命令：

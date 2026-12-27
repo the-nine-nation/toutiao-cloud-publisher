@@ -2,8 +2,8 @@ from __future__ import annotations
 import base64,json,tempfile,unittest
 from pathlib import Path
 from article_bundle import (parse_md,asset_path,expected_sequence,human_ready_bundle,BundleError,preview_html)
-from ready_publish import select_added_folder
-from unittest.mock import patch
+from ready_publish import select_today_folder
+from datetime import date
 
 PNG=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=")
 
@@ -49,12 +49,12 @@ class BundleTests(unittest.TestCase):
     def test_first_requires_exclusive(self):
         self.ready["exclusive_72h"]=False;self.save()
         with self.assertRaises(BundleError):human_ready_bundle(self.root,self.name)
-    def test_ready_only_added_marker(self):
-        event={"ref":"refs/heads/main","before":"1"*40,"after":"2"*40}
-        with patch("ready_publish.subprocess.check_output",side_effect=["2"*40,b"outbox/2026-12-27-demo/publish.ready.json\x00"]):
-            self.assertEqual(select_added_folder(self.root,event),self.name)
-        with patch("ready_publish.subprocess.check_output",side_effect=["2"*40,b"outbox/2026-12-27-demo/article.md\x00"]):
-            with self.assertRaises(Exception):select_added_folder(self.root,event)
+    def test_ready_marker_required(self):
+        day=date(2026,12,27)
+        self.assertEqual(select_today_folder(self.root,day),self.name)
+        (self.folder/"publish.ready.json").unlink()
+        self.assertIsNone(select_today_folder(self.root,day))
+
 
 
 if __name__=="__main__":unittest.main()

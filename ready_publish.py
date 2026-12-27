@@ -1,4 +1,4 @@
-"""Trusted owner push with a newly added READY marker: one approved version, one attempt."""
+"""Scheduled Beijing-time publisher: only today’s manually approved bundle, one attempt."""
 from __future__ import annotations
 
 import argparse
@@ -15,25 +15,50 @@ from publish_bundle import require_production
 from cloud_job import GitHubLedger, TZ, local_now, read_secret, ROOT, run_browser, Stop
 
 
-def select_added_folder(root,event):
-    if event.get("ref")!="refs/heads/main" or event.get("deleted"):
-        raise Stop("只允许 main 分支新增发布标记。")
-    before,after=event.get("before",""),event.get("after","")
+def select_today_folder(root, day):
+    """Find exactly one ready directory matching the local calendar date."""
     import re
-    if not re.fullmatch(r"[0-9a-f]{40}",before) or not re.fullmatch(r"[0-9a-f]{40}",after) or before=="0"*40:
-        raise Stop("不能确认变更版本，停止。")
-    head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
-    if head!=after:
-        raise Stop("当前 checkout 不是批准的提交版本。")
-    diff=subprocess.check_output(["git","diff","--diff-filter=A","--name-only","-z",before,after],cwd=root)
-    found=[]
-    for p in diff.decode("utf8").split("\0"):
-        parts=p.split("/")
-        if len(parts)==3 and parts[0]=="outbox" and parts[2]=="publish.ready.json":
-            found.append(parts[1])
-    if len(found)!=1:
-        raise Stop("每次仅允许新增一个 publish.ready.json；修改旧标记不触发重新发布。")
-    return found[0]
+    base=root/"outbox"
+    if base.is_symlink() or not base.is_dir():
+        raise Stop("稿件根目录不存在或不安全。")
+    key=day.isoformat()
+    folders=[]
+    for p in base.iterdir():
+        if not re.fullmatch(re.escape(key)+r"(?:-[\w-]{1,100})?",p.name):
+            continue
+        if p.is_symlink():
+            raise Stop("当日稿件目录不能是符号链接。")
+        if not p.is_dir():
+            continue
+        marker=p/"publish.ready.json"
+        if marker.is_symlink():
+            raise Stop("发布标记不能是符号链接。")
+        if marker.is_file():
+            folders.append(p.name)
+    if len(folders)>1:
+        raise Stop("今天存在多个已标记发布的稿件；请只保留一个。")
+    return folders[0] if folders else None
+
+
+def select_nightly(root, now):
+    """Skip delayed runs outside today's Beijing 21:00–23:59 window."""
+    now=now.astimezone(TZ)
+    if now.hour<21:
+        return None
+    return select_today_folder(root,now.date())
+
+
+def verify_approved_version(root, folder):
+    """Every article or asset edit after approval must be approved again."""
+    import re
+    path="outbox/"+folder
+    marker=path+"/publish.ready.json"
+    commit=subprocess.check_output(["git","log","-1","--format=%H","--",marker],cwd=root,text=True).strip()
+    if not re.fullmatch(r"[0-9a-f]{40}",commit):
+        raise Stop("无法核实稿件发布标记的提交。")
+    diff=subprocess.run(["git","diff","--quiet",commit,"HEAD","--",path],cwd=root)
+    if diff.returncode!=0:
+        raise Stop("稿件在发布标记提交后发生修改；请作者重新核对并更新发布标记。")
 
 
 def run_md(root,cookie,account,folder):
@@ -53,12 +78,18 @@ def run_md(root,cookie,account,folder):
 
 def main():
     try:
-        if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("GITHUB_EVENT_NAME")!="push" or os.getenv("GITHUB_ACTOR")!="the-nine-nation":
-            raise Stop("只接受已授权仓库本人的直接 push。")
+        if (os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("GITHUB_EVENT_NAME")!="schedule"
+                or os.getenv("GITHUB_REPOSITORY")!="the-nine-nation/toutiao-cloud-publisher"
+                or os.getenv("GITHUB_REF")!="refs/heads/main"):
+            raise Stop("只接受指定私有仓库 main 的夜间定时任务。")
+        now=local_now()
+        folder=select_nightly(ROOT,now)
+        if folder is None:
+            print("北京时间今日没有待发布稿件，或已错过当日发布窗口；跳过。")
+            return 0
         if os.getenv("ENABLE_PUBLISH")!="true":
             raise Stop("正式发布尚未启用。")
-        event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-        folder=select_added_folder(ROOT,event)
+        verify_approved_version(ROOT,folder)
         article=human_ready_bundle(ROOT,folder,require_ready=True)
         if article["ready"].get("human_written") is not True or article["ready"].get("ai") is not False:
             raise Stop("当前自动发布入口仅供本人独立创作且无 AI 生成内容的文章使用。")
@@ -71,7 +102,9 @@ def main():
         import re
         if not re.fullmatch(r"\d+:\d+",run):raise Stop("运行标识不可验证。")
         ledger=GitHubLedger(os.environ.get("GITHUB_REPOSITORY"),os.environ.get("GH_TOKEN"))
-        ledger.claim(account,local_now().date().isoformat(),article,run)
+        if local_now().date()!=now.date():
+            raise Stop("北京时间已跨日，取消本次尝试。")
+        ledger.claim(account,now.date().isoformat(),article,run)
         code=run_md(ROOT,cookie,account,folder)
         ledger.finish(run,"submitted_feedback" if code==0 else "unknown")
         print("收到提交反馈；还须核对审核及公开状态。" if code==0 else "未确认提交结果；持久化尝试已记录，禁止重复。")

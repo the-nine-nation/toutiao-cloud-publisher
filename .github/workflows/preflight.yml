@@ -4,9 +4,6 @@ on:
   push:
     branches: [main]
     paths: ['state/preflight-request.json']
-  schedule:
-    # Tuesday-Sunday 21:00 China time. Runner may be delayed.
-    - cron: "0 13 * * 2-6,0"
 permissions:
   contents: read
 concurrency:
