@@ -68,7 +68,7 @@ def new_paragraph(body):
     focus_end(body)
 
 
-def paste_html_block(page,body,b):
+def paste_html_block(page,body,b,restoration_slot=None):
     """Use native paste so headings/emphasis/link semantics are delivered together."""
     try:
         page.context.grant_permissions(["clipboard-read","clipboard-write"], origin="https://mp.toutiao.com")
@@ -76,6 +76,17 @@ def paste_html_block(page,body,b):
               'text/html':new Blob([markup],{type:'text/html'}),
               'text/plain':new Blob([plain],{type:'text/plain'})
             })])""", {"markup":b.html,"plain":b.text})
+        if restoration_slot is None:
+            focus_end(body)
+        else:
+            if not restoration_slot.evaluate("""e=>{
+              if(e.tagName!=='P' || e.innerText.trim() || e.querySelector('img'))return false;
+              e.parentElement.focus({preventScroll:true});
+              const r=document.createRange();r.selectNodeContents(e);r.collapse(true);
+              const s=window.getSelection();s.removeAllRanges();s.addRange(r);
+              return s.isCollapsed && e.contains(s.anchorNode);
+            }"""):
+                raise Stop("插图后还原段落光标未确认，停止。")
         if not body.evaluate("e=>{const s=window.getSelection();return !!(s?.isCollapsed && e.contains(s.anchorNode));}"):
             raise Stop("原生粘贴前编辑器选区未确认，停止。")
         page.keyboard.press("ControlOrMeta+v")
@@ -161,7 +172,7 @@ def fill_markdown(page,fields,bundle,c,upload=inline_upload):
                     }"""):
                         print("TT_STAGE=RESTORE_CARET_UNVERIFIED")
                         raise Stop("插图后还原段落光标未确认，停止。")
-                    paste_html_block(page,body,expected[-1])
+                    paste_html_block(page,body,expected[-1],restoration_slot=slot)
                     print("TT_STAGE=PREVIOUS_PARAGRAPH_RESTORED")
         expected.append(block)
         for _ in range(10):
