@@ -387,6 +387,107 @@ def find_editor(page, c, noninteractive=False):
     return found[0]
 
 
+
+def inspect_controls(page, account=None):
+    """Read only structural metadata from rendered controls. No values or user content."""
+    labels = ["文章", "写文章", "图文", "标题", "正文", "请输入", "单图", "三图", "封面",
+              "上传封面", "上传图片", "添加封面", "投放广告赚收益", "引用AI", "AI", "首发",
+              "声明原创", "定时发布", "同步发布", "立即发布", "发布", "确认发布", "安全验证",
+              "手机验证", "验证码", "保存草稿", "预览"]
+    return page.evaluate("""({labels, account}) => {
+      const out = [];
+      const seen = new Set();
+      const visible = e => {
+        const s = getComputedStyle(e);
+        return !!(e.getClientRects().length && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) !== 0);
+      };
+      const safe = x => typeof x === 'string' && /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.test(x) &&
+           !/[0-9]{7,}|[a-f0-9]{16,}/i.test(x);
+      function simple(e) {
+        if (!e || !e.tagName) return null;
+        const tag=e.tagName.toLowerCase();
+        if (safe(e.id)) return '#' + CSS.escape(e.id);
+        const cls = Array.from(e.classList || []).filter(safe).slice(0, 3);
+        return tag + cls.map(x => '.'+ CSS.escape(x)).join('');
+      }
+      function describe(e, match) {
+        const tag=e.tagName.toLowerCase();
+        const base=simple(e);
+        const parent=simple(e.parentElement);
+        const grand=simple(e.parentElement?.parentElement);
+        const candidates=[base,parent&&parent+' > '+base,grand&&parent&&grand+' > '+parent+' > '+base].filter(Boolean);
+        let selectors=[];
+        for(const sel of candidates) {
+          try {const qs=Array.from(document.querySelectorAll(sel)); selectors.push({selector:sel,count:qs.length,visible_count:qs.filter(visible).length});} catch(_){}
+        }
+        const role=e.getAttribute('role');
+        const checked=e.matches('input[type=checkbox],input[type=radio]') ? e.checked :
+            (e.getAttribute('aria-checked')==='true'?true:e.getAttribute('aria-checked')==='false'?false:null);
+        const subInputs=Array.from(e.querySelectorAll('input[type=checkbox],input[type=radio]')).slice(0,2).map(x=>({selector:simple(x),visible:visible(x),checked:x.checked}));
+        return {match,tag,role:role&&/^[a-z-]+$/.test(role)?role:null,
+                type: ['checkbox','radio','file','text','button','submit'].includes(e.getAttribute('type'))?e.getAttribute('type'):null,
+                checked, disabled: Boolean(e.disabled || e.getAttribute('aria-disabled')==='true'),
+                visible:visible(e), selectors, sub_inputs:subInputs, parent, grandparent:grand};
+      }
+      const candidates=document.querySelectorAll('input,textarea,[contenteditable],button,[role=checkbox],[role=switch],[role=radio],label,a,span,div');
+      for(const e of candidates) {
+        if(out.length>=75) break;
+        if(!visible(e)) continue;
+        const rawPlaceholder=e.getAttribute('placeholder')||'';
+        const editable=e.matches('input:not([type=password]):not([type=tel]):not([type=email]),textarea,[contenteditable=true]');
+        const exactLabel=editable?'':(e.innerText||'').trim().slice(0,60);
+        const aria=e.getAttribute('aria-label')||'';
+        let match=null;
+        if(account && exactLabel === account) match='ACCOUNT';
+        else if(editable && (rawPlaceholder.includes('标题') || aria.includes('标题'))) match='TITLE';
+        else if(e.getAttribute('contenteditable')==='true') match='CONTENTEDITABLE';
+        else if(e.matches('input[type=file]')) match='FILE_INPUT';
+        else {
+          const exact=labels.find(x=>exactLabel===x||aria===x);
+          if(exact) match=exact;
+          else if(e.matches('input[type=checkbox],input[type=radio],[role=checkbox],[role=switch],[role=radio]')) match='SELECTION_CONTROL';
+        }
+        if (!match) continue;
+        const d=describe(e,match);
+        const k=JSON.stringify([match,d.tag,d.selectors,d.checked,d.parent]);
+        if(!seen.has(k)){seen.add(k);out.push(d);}
+      }
+      // Hidden file inputs and checkbox/radio controls are only reported as
+      // control geometry/state, never as values. This assists later UI calibration.
+      for(const e of document.querySelectorAll('input[type=file],input[type=checkbox],input[type=radio]')){
+        if(out.length>=85) break;
+        if(visible(e)) continue;
+        if(e.type!=='file' && !visible(e.parentElement)) continue;
+        const d=describe(e,e.type==='file'?'FILE_INPUT_HIDDEN':'SELECTION_CONTROL_HIDDEN');
+        const k=JSON.stringify([d.match,d.selectors,d.parent]);
+        if(!seen.has(k)){seen.add(k);out.push(d);}
+      }
+      return out;
+    }""", {"labels":labels,"account":account})
+
+
+def inspect_editor_readonly(page, c, account):
+    official(page)
+    security(page,c)
+    # Dashboard selectors include the already-verified account, not the nickname/value.
+    dashboard = inspect_controls(page,account)
+    editor = page
+    recognized = False
+    try:
+        editor, fields = find_editor(page,c,True)
+        recognized = bool(fields)
+    except Stop as exc:
+        if "未找到唯一文章编辑器" not in str(exc):
+            raise
+        # If a new official tab opened, inspect its structure without editing.
+        pages = [p for p in page.context.pages if not p.is_closed() and urlparse(p.url).hostname=="mp.toutiao.com"]
+        if len(pages) != 1:
+            editor = pages[-1] if len(pages)==2 and pages[0] == page else page
+    official(editor)
+    security(editor,c)
+    return {"editor_recognized":recognized,"dashboard_controls":dashboard,"editor_controls":inspect_controls(editor,account)}
+
+
 def value(loc):
     return loc.evaluate("(e) => e.matches('input,textarea') ? e.value : e.innerText")
 
@@ -619,6 +720,8 @@ def parse_args(argv=None):
     login.add_argument("--account", default="")
     check = sub.add_parser("check-login", help="只读校验登录状态和账号（不发布或填写文章）")
     check.add_argument("--account", required=True)
+    inspect = sub.add_parser("inspect-editor", help="只读查看文章编辑器控件，不填写不发布")
+    inspect.add_argument("--account", required=True)
     for name in ("prepare", "publish"):
         cmd = sub.add_parser(name, help="填入稿件并留在编辑器" if name == "prepare" else "审核后立即提交")
         cmd.add_argument("--title", required=True)
@@ -673,7 +776,7 @@ def main(argv=None):
                 if cookies is not None:
                     import_cookies(context, cookies)
                 page.goto(HOME, wait_until="domcontentloaded", timeout=45000)
-                if a.action == "check-login":
+                if a.action in ("check-login", "inspect-editor"):
                     # Give the normal SPA redirect/initial account display a bounded wait.
                     for _ in range(10):
                         try:
@@ -692,6 +795,9 @@ def main(argv=None):
                     verify_account(page, c, a.account, noninteractive=True)
                     security(page, c)
                     print("已验证头条账号登录。未填写或发布文章。")
+                    if a.action == "inspect-editor":
+                        metadata = inspect_editor_readonly(page,c,a.account)
+                        print("TT_INSPECT_JSON=" + json.dumps(metadata,ensure_ascii=False))
                     return 0
                 if a.action == "login":
                     confirm("请在打开的官方头条号页面扫码/正常登录。完成后输入 CONTINUE：")

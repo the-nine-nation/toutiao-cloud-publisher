@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 from toutiao import (Stop, load_config, validate_article, normalized, editor_fields,
                      fill_article, verify_content, settings, publish_once, duplicate,
                      read_journal, profile_lock, cover_verified, cover_prepare,
-                     option_locator, checked)
+                     option_locator, checked, inspect_controls)
 
 
 HTML = '''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><body>
@@ -91,6 +91,17 @@ class BrowserTests(unittest.TestCase):
         with self.assertRaises(Stop):
             fill_article(f, "不同标题", "新正文")
         self.assertEqual(self.page.evaluate("window.clicks || 0"), 0)
+
+    def test_inspector_metadata_only(self):
+        self.page.locator("body").evaluate("(e)=>e.insertAdjacentHTML('beforeend','<input type=password value=never-print-this><div>private-sentinel</div>')")
+        metadata=inspect_controls(self.page,"测试账号")
+        self.assertTrue(any(x["match"]=="TITLE" for x in metadata))
+        self.assertTrue(any(x["match"]=="CONTENTEDITABLE" for x in metadata))
+        self.assertTrue(any(x["match"]=="投放广告赚收益" for x in metadata))
+        self.assertNotIn("never-print-this",str(metadata))
+        self.assertNotIn("private-sentinel",str(metadata))
+        self.assertNotIn("测试账号",str(metadata))
+        self.assertEqual(self.page.evaluate("window.clicks || 0"),0)
 
     def test_settings_and_cover(self):
         s = settings(self.page, self.config, True, change=True)

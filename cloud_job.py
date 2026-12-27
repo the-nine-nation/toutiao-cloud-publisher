@@ -232,13 +232,22 @@ def run_browser(action, root, cookie, account, article=None, config=None):
         try:
             result = subprocess.run(args, cwd=root, env=env, capture_output=True, timeout=180)
         except (OSError, subprocess.TimeoutExpired):
-            if action == 'check-login':
+            if action in ('check-login','inspect-editor'):
                 print('AUTH_DIAGNOSTIC=RUNNER_TIMEOUT_OR_LAUNCH_ERROR')
             return 3
         # Only the fixed classification is emitted; never copy raw browser output or credentials.
         if action == 'check-login':
             diagnostic = 'ACCOUNT_VERIFIED' if result.returncode == 0 else login_diagnostic(result.stdout + b'\n' + result.stderr)
             print('AUTH_DIAGNOSTIC=' + diagnostic)
+        if action == 'inspect-editor' and result.returncode == 0:
+            for line in result.stdout.decode('utf-8',errors='replace').splitlines():
+                if line.startswith('TT_INSPECT_JSON='):
+                    try:
+                        metadata=json.loads(line[len('TT_INSPECT_JSON='):])
+                        if isinstance(metadata,dict) and len(line) < 120_000:
+                            print('TT_INSPECT_JSON='+json.dumps(metadata,ensure_ascii=False))
+                    except ValueError:
+                        return 2
         return result.returncode
 
 
@@ -276,6 +285,7 @@ def main(argv=None, root=ROOT):
     review = sub.add_parser("review", help="计算稿件审核摘要（只读）")
     review.add_argument("--date", required=True)
     sub.add_parser("check-login", help="云端只读认证检查")
+    sub.add_parser("inspect-editor", help="只读获取编辑器控件元数据，不填写不发布")
     pub = sub.add_parser("publish", help="需显式授权；默认关闭")
     pub.add_argument("--date", required=True)
     pub.add_argument("--approval-sha256", required=True)
@@ -289,10 +299,10 @@ def main(argv=None, root=ROOT):
         if args.action == "week-report":
             report(root, local_now().date())
             return 0
-        if args.action == "check-login":
+        if args.action in ("check-login","inspect-editor"):
             cookie,account = read_secret()
             config = root / "selectors.production.json"
-            status = run_browser("check-login",root,cookie,account,config=config if config.exists() else None)
+            status = run_browser(args.action,root,cookie,account,config=config if config.exists() else None)
             print("登录账号已识别（只读；不代表可发文）" if not status else "登录未确认/网络或验证阻塞；未尝试发布。")
             return status
         article,config = assert_publish_allowed(args,root)

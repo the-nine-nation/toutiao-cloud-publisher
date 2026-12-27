@@ -24,7 +24,8 @@
 2. 进入 Actions → Offline browser tests，确认 full suite 通过。
 3. 本人进入 Settings → Secrets and variables → Actions。仅在平台允许该会话复用的前提下，把有效的**本人授权** Cookie JSON（也支持本人合法登录后的头条号请求 Cookie header，固定仅限 mp.toutiao.com；完整 JSON 更适合校验及发布）保存为 Repository Secret：`TOUTIAO_COOKIES_JSON`；另设置非秘密变量 `TOUTIAO_ACCOUNT` 为实际头条昵称。不要将 Cookie 放进 Git、Issue、聊天、日志或工件。Secret 在授权的运行器代码中可见，只交给可信的受限工作流。无法正常认证时停止。
 4. 运行 Actions → Cloud login preflight (read-only) → Run workflow。它只打开官方后台确认账号名称，不创作、不上传、不发布；如失败需要确认真实账号登录/网络/验证。不要因只读测试成功就推断可发布。
-5. 只读检查稳定后，可设置 `ENABLE_PREFLIGHT=true`，启用计划登录诊断。将 ENABLE_WEEK_REPORT=true 才启用周一台账汇总。如果希望不进行周期性认证检查，可继续保留手动方式。
+5. 受信任 main 的 state/preflight-request.json 可以明确请求 inspect-editor，仅进入文章编辑器观察控件结构，不填写、上传或发布；日志仅包含非秘密的控件元数据。
+6. 只读检查稳定后，可设置 `ENABLE_PREFLIGHT=true`，启用计划登录诊断。将 ENABLE_WEEK_REPORT=true 才启用周一台账汇总。如果希望不进行周期性认证检查，可继续保留手动方式。
 
 不需要在自己的电脑安装 Python。GitHub 私有仓库的 hosted runner 使用账户配额，超出配额可能发生费用；确认额度后再开启定时运行。Codex Cloud 使用 ChatGPT 订阅的使用额度，额外 LLM API 若另用则另计。
 
