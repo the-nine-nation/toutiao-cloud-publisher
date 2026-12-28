@@ -1,6 +1,7 @@
 from pathlib import Path
 import tempfile, unittest
-from immediate_publish import folders_from_paths, UploadLedger, Stop
+from immediate_publish import folders_from_paths, UploadLedger, Stop, TEST_FOLDER, RECONCILED_TEST_RUN
+from cloud_job import sha
 from article_bundle import owner_upload_bundle, BundleError
 import test_article_bundle as fixtures
 from unittest.mock import patch
@@ -24,3 +25,28 @@ class ImmediateTests(unittest.TestCase):
             f.ready["ai"]=True;f.save()
             with self.assertRaises(BundleError):owner_upload_bundle(f.root,f.name)
         finally:f.tearDown()
+
+    def test_reconciled_one_time_exception_retains_unknown(self):
+        account="fixture account"
+        article={"folder_name":TEST_FOLDER,"title_hash":"titlehash","body_hash":"bodyhash","digest":"bundlehash"}
+        old={"account_hash":sha(account.encode()),"folder":TEST_FOLDER,"title_hash":"titlehash","body_hash":"bodyhash","bundle":"bundlehash","run":RECONCILED_TEST_RUN,"status":"unknown"}
+        ledger=object.__new__(UploadLedger)
+        rows=[old.copy()]
+        with patch.object(ledger,"load",return_value=(rows,"version")),patch.object(ledger,"save") as save:
+            with self.assertRaises(Stop):ledger.claim(account,"2026-12-28",article,"11:1")
+            ledger.claim(account,"2026-12-28",article,"12:1",retry_of=RECONCILED_TEST_RUN)
+            self.assertEqual(rows[0]["status"],"unknown")
+            self.assertEqual(rows[1]["retry_of"],RECONCILED_TEST_RUN)
+            self.assertEqual(rows[1]["status"],"attempted_unconfirmed")
+            rows[1]["status"]="pre_submit_failed"
+            with self.assertRaises(Stop):ledger.claim(account,"2026-12-28",article,"13:1",retry_of=RECONCILED_TEST_RUN)
+            with self.assertRaises(Stop):ledger.claim(account,"2026-12-28",article,"14:1")
+            self.assertEqual(save.call_count,1)
+    def test_reconciled_exception_never_accepts_changed_bundle(self):
+        account="fixture account"
+        old={"account_hash":sha(account.encode()),"folder":TEST_FOLDER,"title_hash":"titlehash","body_hash":"bodyhash","bundle":"bundlehash","run":RECONCILED_TEST_RUN,"status":"unknown"}
+        ledger=object.__new__(UploadLedger)
+        with patch.object(ledger,"load",return_value=([old],"version")),patch.object(ledger,"save") as save:
+            for bad in ({"folder_name":TEST_FOLDER,"title_hash":"titlehash","body_hash":"bodyhash","digest":"changed"}, {"folder_name":"2026-12-28-other","title_hash":"titlehash","body_hash":"bodyhash","digest":"bundlehash"}):
+                with self.assertRaises(Stop):ledger.claim(account,"2026-12-28",bad,"12:1",retry_of=RECONCILED_TEST_RUN)
+            save.assert_not_called()
