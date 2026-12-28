@@ -6,13 +6,13 @@ from toutiao import load_config,publish_once,read_journal,Stop
 HTML="""<!doctype html><meta charset=utf-8>
 <div class="publish-footer inline-editor"><div class="garr-footer-publish-content publish-footer-content">
  <button class="byte-btn byte-btn-default publish-btn" id="preview">预览</button>
- <button class="byte-btn byte-btn-primary byte-btn-size-large publish-btn publish-btn-last" id="submit">预览并发布</button>
+ <button class="byte-btn byte-btn-primary byte-btn-size-large publish-btn publish-btn-last" id="submit"><span>预览并发布</span></button>
 </div></div><div role="status" id="receipt"></div>
 <script>
 let count=0;
 document.querySelector('#submit').onclick=function(){
  count++;
- if(count===1)this.textContent='确认发布';
+ if(count===1)this.querySelector('span').textContent='确认发布';
  else document.querySelector('#receipt').textContent='已提交审核';
 };
 </script>"""
