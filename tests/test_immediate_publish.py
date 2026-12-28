@@ -1,6 +1,6 @@
 from pathlib import Path
 import tempfile, unittest
-from immediate_publish import folders_from_paths, UploadLedger, Stop, TEST_FOLDER, RECONCILED_TEST_RUN, FINAL_TEST_RUN
+from immediate_publish import folders_from_paths, UploadLedger, Stop, TEST_FOLDER, RECONCILED_TEST_RUN, FINAL_TEST_RUN, CONTINUING_TEST_RUN
 from cloud_job import sha
 from article_bundle import owner_upload_bundle, BundleError
 import test_article_bundle as fixtures
@@ -70,3 +70,18 @@ class ImmediateTests(unittest.TestCase):
         with patch.object(ledger,"load",return_value=([first],"version")),patch.object(ledger,"save") as save:
             with self.assertRaises(Stop):ledger.claim(account,"2026-12-28",article,"17:1",retry_of=FINAL_TEST_RUN)
             save.assert_not_called()
+
+    def test_continuing_reconciliation_requires_full_three_record_chain(self):
+        account="fixture account"
+        article={"folder_name":TEST_FOLDER,"title_hash":"titlehash","body_hash":"bodyhash","digest":"bundlehash"}
+        first={"account_hash":sha(account.encode()),"folder":TEST_FOLDER,"title_hash":"titlehash","body_hash":"bodyhash","bundle":"bundlehash","run":RECONCILED_TEST_RUN,"status":"unknown"}
+        second=dict(first,run=FINAL_TEST_RUN,retry_of=RECONCILED_TEST_RUN)
+        third=dict(first,run=CONTINUING_TEST_RUN,retry_of=FINAL_TEST_RUN)
+        ledger=object.__new__(UploadLedger)
+        rows=[first,second,third]
+        with patch.object(ledger,"load",return_value=(rows,"version")),patch.object(ledger,"save") as save:
+            ledger.claim(account,"2026-12-28",article,"20:1",retry_of=CONTINUING_TEST_RUN)
+            self.assertEqual([r["status"] for r in rows[:3]],["unknown"]*3)
+            self.assertEqual(rows[-1]["retry_of"],CONTINUING_TEST_RUN)
+            with self.assertRaises(Stop):ledger.claim(account,"2026-12-28",article,"21:1",retry_of=CONTINUING_TEST_RUN)
+            self.assertEqual(save.call_count,1)
