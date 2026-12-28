@@ -13,7 +13,10 @@ RECONCILED_TEST_RUN="52074378032:1"
 RECONCILIATION_PROBE=52237751823
 FINAL_TEST_RUN="52240284966:1"
 FINAL_TEST_PROBE=52240683016
-RETRY_PROBES={RECONCILED_TEST_RUN:RECONCILIATION_PROBE,FINAL_TEST_RUN:FINAL_TEST_PROBE}
+CONTINUING_TEST_RUN="52241649080:1"
+CONTINUING_TEST_PROBE=52242043152
+RETRY_PROBES={RECONCILED_TEST_RUN:RECONCILIATION_PROBE,FINAL_TEST_RUN:FINAL_TEST_PROBE,CONTINUING_TEST_RUN:CONTINUING_TEST_PROBE}
+RETRY_CHAINS={RECONCILED_TEST_RUN:(RECONCILED_TEST_RUN,),FINAL_TEST_RUN:(RECONCILED_TEST_RUN,FINAL_TEST_RUN),CONTINUING_TEST_RUN:(RECONCILED_TEST_RUN,FINAL_TEST_RUN,CONTINUING_TEST_RUN)}
 
 def changed_paths(root,event):
     if event.get("ref")!="refs/heads/main" or event.get("deleted"):
@@ -62,13 +65,14 @@ class UploadLedger(GitHubLedger):
             # Both earlier unknown records remain permanently in the ledger.
             if retry_of not in RETRY_PROBES or article["folder_name"]!=TEST_FOLDER:
                 raise Stop("重试不属于获准的单篇测试。")
-            exempt={RECONCILED_TEST_RUN} if retry_of==RECONCILED_TEST_RUN else {RECONCILED_TEST_RUN,FINAL_TEST_RUN}
-            for prior_run in exempt:
+            chain=RETRY_CHAINS[retry_of]
+            exempt=set(chain)
+            for index,prior_run in enumerate(chain):
                 prior=[r for r in rows if r.get("run")==prior_run and r.get("status")=="unknown"
                        and r.get("account_hash")==sha(account.encode()) and r.get("folder")==article["folder_name"]
                        and r.get("title_hash")==article["title_hash"] and r.get("body_hash")==article["body_hash"]
                        and r.get("bundle")==article["digest"]]
-                if len(prior)!=1 or (prior_run==FINAL_TEST_RUN and prior[0].get("retry_of")!=RECONCILED_TEST_RUN):
+                if len(prior)!=1 or (index>0 and prior[0].get("retry_of")!=chain[index-1]):
                     raise Stop("旧尝试与已核对的精确稿件版本不一致。")
             if any(r.get("retry_of")==retry_of for r in rows):
                 raise Stop("一次重试许可已使用。")
