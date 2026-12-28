@@ -7,11 +7,11 @@ permissions:
   contents: read
 concurrency:
   group: toutiao-live-publish
-  cancel-in-progress: false
+  queue: max
 jobs:
   publish:
     # Disabled until LIVE selectors and the actual submission process are verified.
-    if: github.repository == 'the-nine-nation/toutiao-cloud-publisher' && github.actor == 'the-nine-nation' && github.ref == 'refs/heads/main' && vars.ENABLE_PUBLISH == 'true'
+    if: github.repository == 'the-nine-nation/toutiao-cloud-publisher' && github.actor == 'the-nine-nation' && github.ref == 'refs/heads/main' && vars.ENABLE_PUBLISH == 'true' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
