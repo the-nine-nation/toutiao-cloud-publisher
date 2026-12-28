@@ -1,9 +1,9 @@
 {
   "folder": "2026-12-27-少用社交媒体多修本心",
   "article_commit": "5c71c83d4aa828804006947d1ceb66a4ca31127f",
-  "retry": "Owner explicitly authorized final submission once after observed preview-to-confirm transition and all status filters found no record",
-  "requested_at": "2026-12-28T06:42:43.204Z",
-  "retry_of": "52240284966:1",
-  "reconciliation_probe": 52240683016,
+  "retry": "Owner expressly requested continuing until this exact article is publicly posted; all official states and owner account confirmed no record",
+  "requested_at": "2026-12-28T06:50:43.434Z",
+  "retry_of": "52241649080:1",
+  "reconciliation_probe": 52242043152,
   "owner_approved_once": true
 }
