@@ -77,6 +77,7 @@ def main(argv=None):
     p.add_argument("--cookies",type=Path)
     p.add_argument("--selectors",type=Path)
     p.add_argument("--headless",action="store_true")
+    p.add_argument("--freshness-dir",type=Path,help="credential-isolated parent guard for queued production uploads")
     sub=p.add_subparsers(dest="action",required=True)
     for name in ("validate","preview","prepare","publish"):
         s=sub.add_parser(name)
@@ -147,7 +148,11 @@ def main(argv=None):
                 if editor_sequence(fields[1])!=expected_sequence(b["blocks"]):
                     raise Stop("提交前图文顺序变化。")
                 print("TT_STAGE=SUBMIT_STARTED")
-                print(publish_once(page,c,journal,args.account,b["title"],b["body"].read_text(encoding="utf8")))
+                before_submit=None
+                if args.freshness_dir is not None:
+                    from freshness import require_fresh
+                    before_submit=lambda phase: require_fresh(args.freshness_dir,phase)
+                print(publish_once(page,c,journal,args.account,b["title"],b["body"].read_text(encoding="utf8"),before_submit=before_submit))
                 return 0 if read_journal(journal)[-1]["state"]=="submitted" else 3
             finally:ctx.close()
     except (BundleError,Stop,PWError,OSError,ValueError) as exc:
