@@ -166,10 +166,11 @@
     "body_hash": "0dff76e444edb19c6bba9285c36458de19226cbbdda982d6ad4fb72755ea3ab3",
     "bundle": "8dbea75d4ae7fe6d812c5ea09c5f01054ca0ac4563c0a39ef4ae1b4bff3a5b97",
     "run": "52241649080:1",
-    "status": "attempted_unconfirmed",
+    "status": "unknown",
     "at": "2026-12-28T14:43:58.003114+08:00",
     "retry_of": "52240284966:1",
     "reconciliation_probe": 52240683016,
-    "owner_confirmed_no_record": true
+    "owner_confirmed_no_record": true,
+    "finished_at": "2026-12-28T14:44:40.209323+08:00"
   }
 ]
