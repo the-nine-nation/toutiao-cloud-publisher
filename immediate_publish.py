@@ -9,6 +9,8 @@ REPO="the-nine-nation/toutiao-cloud-publisher"
 OWNER="the-nine-nation"
 REQUEST="state/publish-test-request.json"
 TEST_FOLDER="2026-12-27-少用社交媒体多修本心"
+RECONCILED_TEST_RUN="52074378032:1"
+RECONCILIATION_PROBE=52237751823
 
 def changed_paths(root,event):
     if event.get("ref")!="refs/heads/main" or event.get("deleted"):
@@ -48,16 +50,32 @@ def check_test_request(root,paths):
     return TEST_FOLDER
 
 class UploadLedger(GitHubLedger):
-    def claim(self,account,day,article,run_id):
+    def claim(self,account,day,article,run_id,retry_of=None):
         from cloud_job import sha
         rows,version=self.load()
+        if retry_of is not None:
+            # A one-time, explicitly reconciled exception applies only to this
+            # exact owner-approved test bundle. The original unknown stays intact.
+            if retry_of!=RECONCILED_TEST_RUN or article["folder_name"]!=TEST_FOLDER:
+                raise Stop("重试不属于获准的单篇测试。")
+            prior=[r for r in rows if r.get("run")==retry_of and r.get("status")=="unknown"
+                   and r.get("account_hash")==sha(account.encode())
+                   and r.get("folder")==article["folder_name"] and r.get("title_hash")==article["title_hash"]
+                   and r.get("body_hash")==article["body_hash"] and r.get("bundle")==article["digest"]]
+            if len(prior)!=1 or any(r.get("retry_of")==retry_of for r in rows):
+                raise Stop("未找到唯一已核对的旧尝试，或一次重试许可已使用。")
         for r in rows:
+            if retry_of is not None and r.get("run")==retry_of:
+                continue
             if r.get("account_hash")!=sha(account.encode()) or r.get("status")=="pre_submit_failed":
                 continue
             if r.get("folder")==article["folder_name"] or r.get("title_hash")==article["title_hash"] or r.get("body_hash")==article["body_hash"]:
                 raise Stop("该稿件已有发布尝试，不重复发表；先核对后台。")
-        rows.append({"account_hash":sha(account.encode()),"day":day,"folder":article["folder_name"],"title_hash":article["title_hash"],
-                     "body_hash":article["body_hash"],"bundle":article["digest"],"run":run_id,"status":"attempted_unconfirmed","at":local_now().isoformat()})
+        entry={"account_hash":sha(account.encode()),"day":day,"folder":article["folder_name"],"title_hash":article["title_hash"],
+               "body_hash":article["body_hash"],"bundle":article["digest"],"run":run_id,"status":"attempted_unconfirmed","at":local_now().isoformat()}
+        if retry_of is not None:
+            entry.update({"retry_of":retry_of,"reconciliation_probe":RECONCILIATION_PROBE,"owner_confirmed_no_record":True})
+        rows.append(entry)
         self.save(rows,version,"Record approved owner upload attempt [skip ci]")
 
 def run_upload(root,cookie,account,folder,prepare_only=False):
@@ -123,7 +141,14 @@ def main():
         run=os.environ.get("GITHUB_RUN_ID","")+":"+os.environ.get("GITHUB_RUN_ATTEMPT","")
         if not re.fullmatch(r"\d+:\d+",run):raise Stop("无有效运行标识。")
         ledger=UploadLedger(REPO,os.getenv("GH_TOKEN"))
-        ledger.claim(account,local_now().date().isoformat(),article,run)
+        retry_of=None
+        if test:
+            request=json.loads((ROOT/REQUEST).read_text())
+            if "retry_of" in request:
+                if request.get("retry_of")!=RECONCILED_TEST_RUN or request.get("reconciliation_probe")!=RECONCILIATION_PROBE or request.get("owner_approved_once") is not True:
+                    raise Stop("重试请求未经单篇核对和授权。")
+                retry_of=RECONCILED_TEST_RUN
+        ledger.claim(account,local_now().date().isoformat(),article,run,retry_of=retry_of)
         code,status=run_upload(ROOT,cookie,account,folder)
         ledger.finish(run,status)
         print("PUBLISH_RESULT="+status.upper())
