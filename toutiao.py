@@ -693,6 +693,29 @@ def inspect_test_publication(page,c,account):
             break
         time.sleep(.5)
     result["status_candidates"]=sorted(set(result["status_candidates"]))
+    result["status_filters_checked"]=[]
+    if not result["title_matches"] and result["search_used"]:
+        for name in ("已发布","审核中","未通过"):
+            filt=page.locator(".filter-item").filter(has_text=re.compile("^"+name+"$"))
+            if filt.count()!=1 or not filt.is_visible():
+                continue
+            filt.click(timeout=5000)
+            time.sleep(.4)
+            if not filt.evaluate("e=>e.classList.contains('selected')"):continue
+            search=page.get_by_placeholder("搜索关键词",exact=True)
+            if search.count()!=1 or not search.is_visible():continue
+            if search.input_value()!="少用社交媒体":
+                search.fill("少用社交媒体",timeout=5000);search.press("Enter",timeout=5000)
+            for _ in range(12):
+                official(page);security(page,c)
+                time.sleep(.3)
+            q=page.get_by_text(target_title,exact=True)
+            n=sum(q.nth(i).is_visible() for i in range(q.count()))
+            result["status_filters_checked"].append({"filter":name,"visible_matches":n})
+            if n:
+                result["title_matches"]=n
+                result["status_candidates"]=[name]
+                break
     if not result["title_matches"]:
         # Metadata only; do not print other article titles or any input values.
         result["filter_controls"]=page.evaluate("""()=>{
