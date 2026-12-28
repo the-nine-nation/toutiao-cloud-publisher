@@ -12,8 +12,14 @@ HTML="""<!doctype html><meta charset=utf-8>
 let count=0;
 document.querySelector('#submit').onclick=function(){
  count++;
- if(count===1)this.querySelector('span').textContent='确认发布';
- else document.querySelector('#receipt').textContent='已提交审核';
+ if(count===1){
+   const node=document.createElement('div');
+   node.setAttribute('role','button');node.className=this.className;
+   const label=document.createElement('span');label.textContent='确认发布';node.append(label);
+   node.style.display='inline-block';node.style.padding='10px';
+   node.onclick=()=>{count++;document.querySelector('#receipt').textContent='已提交审核';};
+   this.replaceWith(node);
+ }
 };
 </script>"""
 class FooterTests(unittest.TestCase):
