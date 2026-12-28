@@ -50,6 +50,7 @@
     "label.byte-checkbox.checkbot-item.checkbox-with-tip:has-text('虚构演绎，故事经历')"
   ],
   "submit_confirm": [
+    "div.publish-footer.inline-editor .garr-footer-publish-content button.byte-btn-primary.publish-btn.publish-btn-last:text-is('确认发布')",
     "[role=dialog] button:text-is('确认发布')",
     "[role=dialog] button:text-is('立即发布')",
     ".byte-modal button:text-is('确认发布')",
