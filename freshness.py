@@ -27,7 +27,7 @@ def verify_current_folder(root,folder,ledger):
         settings=json.loads(base64.b64decode(config["content"],validate=False))
     except (KeyError,TypeError,ValueError):
         raise Stop("正式发布开关不可核实。") from None
-    if settings.get("enabled") is not True or settings.get("verified_test")!=VERIFIED_TEST or settings.get("verified_work")!=VERIFIED_WORK:
+    if not isinstance(settings,dict) or settings.get("enabled") is not True or settings.get("verified_test")!=VERIFIED_TEST or settings.get("verified_work")!=VERIFIED_WORK:
         raise Stop("正式发布已暂停或未验收。")
     listing=ledger.request("GET",base+"outbox?ref=main")
     if not isinstance(listing,list):
