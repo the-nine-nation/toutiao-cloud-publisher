@@ -90,7 +90,7 @@ class UploadLedger(GitHubLedger):
         rows.append(entry)
         self.save(rows,version,"Record approved owner upload attempt [skip ci]")
 
-def run_upload(root,cookie,account,folder,prepare_only=False):
+def run_upload(root,cookie,account,folder,prepare_only=False,freshness_check=None):
     with tempfile.TemporaryDirectory(prefix="tt-private-") as td:
         base=Path(td)
         p=base/"cookies.json"
@@ -98,10 +98,26 @@ def run_upload(root,cookie,account,folder,prepare_only=False):
             f.write(cookie)
         env={k:v for k,v in os.environ.items() if k not in {"TOUTIAO_COOKIES_JSON","GH_TOKEN","GITHUB_TOKEN","ACTIONS_RUNTIME_TOKEN"}}
         args=[sys.executable,str(root/"publish_bundle.py"),"--root",str(root),"--cookies",str(p),"--profile",str(base/"profile"),"--headless","--selectors",str(root/"selectors.production.json"),"prepare" if prepare_only else "publish","--folder",folder,"--account",account]
+        stop=worker=None
+        if freshness_check is not None:
+            from threading import Event,Thread
+            from freshness import run_guard_server
+            directory=base/"freshness"
+            directory.mkdir(mode=0o700)
+            # Before action positional arguments; pass no token to child.
+            action_index=args.index("prepare" if prepare_only else "publish",2)
+            args[action_index:action_index]=["--freshness-dir",str(directory)]
+            stop=Event()
+            worker=Thread(target=run_guard_server,args=(directory,freshness_check,stop),daemon=True)
+            worker.start()
         try:
-            result=subprocess.run(args,cwd=root,env=env,capture_output=True,timeout=260)
+            result=subprocess.run(args,cwd=root,env=env,capture_output=True,timeout=360)
         except (OSError,subprocess.TimeoutExpired):
             return 3,"unknown"
+        finally:
+            if stop is not None:
+                stop.set()
+                worker.join(timeout=45)
         # Emit fixed diagnostic tokens, never raw stdout/stderr or article text.
         for line in result.stdout.decode("utf8",errors="replace").splitlines():
             if re.fullmatch(r"TT_STAGE=[A-Z_]+",line):
@@ -161,8 +177,13 @@ def main():
                 if candidate not in RETRY_PROBES or request.get("reconciliation_probe")!=RETRY_PROBES[candidate] or request.get("owner_approved_once") is not True:
                     raise Stop("重试请求未经单篇核对和授权。")
                 retry_of=candidate
+        freshness_check=None
+        if not test:
+            from freshness import verify_current_folder
+            freshness_check=lambda:verify_current_folder(ROOT,folder,ledger)
+            freshness_check()
         ledger.claim(account,local_now().date().isoformat(),article,run,retry_of=retry_of)
-        code,status=run_upload(ROOT,cookie,account,folder)
+        code,status=run_upload(ROOT,cookie,account,folder,freshness_check=freshness_check)
         ledger.finish(run,status)
         print("PUBLISH_RESULT="+status.upper())
         return code
