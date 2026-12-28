@@ -930,6 +930,19 @@ def publish_once(page, c, journal, account, title, body, actual_click=None):
     ])
     if btn is None or not btn.is_enabled():
         raise Stop("未找到唯一可用的立即发布按钮；未提交。")
+    def footer_confirm():
+        # :text-is targets the smallest text-bearing node. The real button has
+        # nested label content; filter the exact button's complete visible text.
+        q=page.locator("div.publish-footer.inline-editor .garr-footer-publish-content button.byte-btn-primary.publish-btn.publish-btn-last")
+        q=q.filter(has_text=re.compile(r"^\s*确认发布\s*$"))
+        found=[q.nth(i) for i in range(q.count()) if q.nth(i).is_visible()]
+        if len(found)!=1:return None
+        loc=found[0]
+        if normalized(loc.inner_text())!="确认发布":return None
+        if not loc.is_enabled() or loc.evaluate("e=>e.classList.contains('byte-btn-loading')"):return None
+        return loc
+    if footer_confirm() is not None:
+        raise Stop("页面已有确认发布按钮，无法区分旧操作；未提交。")
     def success_control():
         return configured(page, c, "success", [
             page.get_by_role("status").get_by_text("发布成功", exact=True),
@@ -987,7 +1000,9 @@ def publish_once(page, c, journal, account, title, body, actual_click=None):
         except PWError:
             pass # read-only DOM transitions, never repeat a click
         if c["submit_confirm"] and not clicked_confirm:
-            conf=configured(page,c,"submit_confirm")
+            conf=footer_confirm()
+            if conf is None:
+                conf=configured(page,c,"submit_confirm")
             if conf is not None and conf.is_enabled():
                 print("TT_STAGE=FINAL_CONFIRM_CLICK_STARTED")
                 conf.click(timeout=10000)
