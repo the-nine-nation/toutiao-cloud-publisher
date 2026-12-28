@@ -933,12 +933,23 @@ def publish_once(page, c, journal, account, title, body, actual_click=None):
     def footer_confirm():
         # :text-is targets the smallest text-bearing node. The real button has
         # nested label content; filter the exact button's complete visible text.
-        q=page.locator("div.publish-footer.inline-editor .garr-footer-publish-content button.byte-btn-primary.publish-btn.publish-btn-last")
-        q=q.filter(has_text=re.compile(r"^\s*确认发布\s*$"))
-        found=[q.nth(i) for i in range(q.count()) if q.nth(i).is_visible()]
+        scope=page.locator(".publish-footer.inline-editor .garr-footer-publish-content")
+        q=scope.locator("button,[role=button]")
+        found=[]
+        for i in range(q.count()):
+            loc=q.nth(i)
+            if not loc.is_visible():continue
+            # The same visible innerText and class evidence used by the actual
+            # preview diagnostic, not the CSS text-engine's smallest node.
+            matched=loc.evaluate("""e=>{
+                const cl=e.classList;
+                return (e.innerText||'').trim()==='确认发布'
+                    && cl.contains('byte-btn-primary') && cl.contains('publish-btn')
+                    && cl.contains('publish-btn-last');
+            }""")
+            if matched:found.append(loc)
         if len(found)!=1:return None
         loc=found[0]
-        if normalized(loc.inner_text())!="确认发布":return None
         if not loc.is_enabled() or loc.evaluate("e=>e.classList.contains('byte-btn-loading')"):return None
         return loc
     if footer_confirm() is not None:
@@ -1001,6 +1012,8 @@ def publish_once(page, c, journal, account, title, body, actual_click=None):
             pass # read-only DOM transitions, never repeat a click
         if c["submit_confirm"] and not clicked_confirm:
             conf=footer_confirm()
+            if conf is not None:
+                print("TT_STAGE=FOOTER_CONFIRM_VERIFIED")
             if conf is None:
                 conf=configured(page,c,"submit_confirm")
             if conf is not None and conf.is_enabled():
