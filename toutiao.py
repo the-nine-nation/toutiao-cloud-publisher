@@ -947,12 +947,28 @@ def publish_once(page, c, journal, account, title, body, actual_click=None):
              "state": "attempted_unconfirmed"}
     rows.append(entry)
     journal_save(journal, rows)  # record BEFORE clicking; timeout must never retry
+    print("TT_STAGE=PREVIEW_OR_SUBMIT_CLICK_STARTED")
     (actual_click or (lambda: btn.click(timeout=10000)))()
+    print("TT_STAGE=PREVIEW_OR_SUBMIT_CLICK_RETURNED")
     entry["state"] = "clicked_unconfirmed"
     journal_save(journal, rows)
     security(page, c)
     # Only click further confirmation if explicitly configured and distinguish it.
     clicked_confirm=False
+    snapshots=set()
+    def preview_metadata():
+        # Only a fixed whitelist of genuine publishing/preview actions. Never
+        # log the article, full page, URLs, account details or credentials.
+        return page.evaluate("""()=>{
+          const labels=['发布','立即发布','确认发布','确定发布','确认并发布','预览并发布','提交发布','确认提交','继续发布','确认','确定','取消','返回修改','预览','发布成功','提交成功','已提交审核','审核中'];
+          const vis=e=>!!(e.getClientRects().length && getComputedStyle(e).visibility!=='hidden');
+          const cls=e=>Array.from(e?.classList||[]).filter(s=>/^[A-Za-z0-9_-]{1,80}$/.test(s)).slice(0,8);
+          return Array.from(document.querySelectorAll('button,[role=button]')).filter(e=>vis(e)&&labels.includes((e.innerText||'').trim())).slice(0,30).map(e=>({
+            label:(e.innerText||'').trim(),disabled:!!e.disabled||e.getAttribute('aria-disabled')==='true',
+            classes:cls(e),parent:cls(e.parentElement),grandparent:cls(e.parentElement?.parentElement),
+            dialog:!!e.closest('[role=dialog],.byte-modal'),footer:!!e.closest('.publish-footer')
+          }));
+        }""")
     # UI must actually render a unique confirmation control. The first click may
     # directly submit; never click again if success is already visible.
     for _ in range(40):
@@ -962,9 +978,18 @@ def publish_once(page, c, journal, account, title, body, actual_click=None):
             entry["state"]="submitted"
             journal_save(journal,rows)
             return "已看到提交成功反馈（仍需在作品管理确认审核及公开状态）。"
+        try:
+            metadata=preview_metadata()
+            key=json.dumps(metadata,ensure_ascii=False,sort_keys=True)
+            if key not in snapshots:
+                snapshots.add(key)
+                print("TT_UPLOAD_UI_JSON="+json.dumps({"phase":"publish_preview","controls":metadata},ensure_ascii=False))
+        except PWError:
+            pass # read-only DOM transitions, never repeat a click
         if c["submit_confirm"] and not clicked_confirm:
             conf=configured(page,c,"submit_confirm")
             if conf is not None and conf.is_enabled():
+                print("TT_STAGE=FINAL_CONFIRM_CLICK_STARTED")
                 conf.click(timeout=10000)
                 clicked_confirm=True
                 print("TT_STAGE=FINAL_CONFIRM_CLICKED")
