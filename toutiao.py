@@ -920,7 +920,7 @@ def browser_profile(profile, cookie_mode):
         yield Path(tmp)
 
 
-def publish_once(page, c, journal, account, title, body, actual_click=None):
+def publish_once(page, c, journal, account, title, body, actual_click=None, before_submit=None):
     rows = read_journal(journal)
     if duplicate(rows, account, title, body):
         raise Stop("本地记录已有相同标题或正文（包括状态未确认）；请先到作品管理核对，不会再次提交。")
@@ -966,6 +966,7 @@ def publish_once(page, c, journal, account, title, body, actual_click=None):
         ])
     if success_control() is not None:
         raise Stop("页面提交反馈已存在，无法区分新旧结果，未提交。")
+    if before_submit is not None: before_submit("before-preview")
     entry = {"account": account, "title_hash": digest(normalized(title)),
              "body_hash": digest(normalized(body)), "at": now(),
              "state": "attempted_unconfirmed"}
@@ -1017,6 +1018,7 @@ def publish_once(page, c, journal, account, title, body, actual_click=None):
             if conf is None:
                 conf=configured(page,c,"submit_confirm")
             if conf is not None and conf.is_enabled():
+                if before_submit is not None: before_submit("before-confirm")
                 print("TT_STAGE=FINAL_CONFIRM_CLICK_STARTED")
                 conf.click(timeout=10000)
                 clicked_confirm=True
