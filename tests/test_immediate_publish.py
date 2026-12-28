@@ -1,6 +1,6 @@
 from pathlib import Path
 import tempfile, unittest
-from immediate_publish import folders_from_paths, UploadLedger, Stop, TEST_FOLDER, RECONCILED_TEST_RUN
+from immediate_publish import folders_from_paths, UploadLedger, Stop, TEST_FOLDER, RECONCILED_TEST_RUN, FINAL_TEST_RUN
 from cloud_job import sha
 from article_bundle import owner_upload_bundle, BundleError
 import test_article_bundle as fixtures
@@ -49,4 +49,24 @@ class ImmediateTests(unittest.TestCase):
         with patch.object(ledger,"load",return_value=([old],"version")),patch.object(ledger,"save") as save:
             for bad in ({"folder_name":TEST_FOLDER,"title_hash":"titlehash","body_hash":"bodyhash","digest":"changed"}, {"folder_name":"2026-12-28-other","title_hash":"titlehash","body_hash":"bodyhash","digest":"bundlehash"}):
                 with self.assertRaises(Stop):ledger.claim(account,"2026-12-28",bad,"12:1",retry_of=RECONCILED_TEST_RUN)
+            save.assert_not_called()
+
+    def test_final_reconciliation_requires_both_exact_prior_records(self):
+        account="fixture account"
+        article={"folder_name":TEST_FOLDER,"title_hash":"titlehash","body_hash":"bodyhash","digest":"bundlehash"}
+        first={"account_hash":sha(account.encode()),"folder":TEST_FOLDER,"title_hash":"titlehash","body_hash":"bodyhash","bundle":"bundlehash","run":RECONCILED_TEST_RUN,"status":"unknown"}
+        second=dict(first,run=FINAL_TEST_RUN,retry_of=RECONCILED_TEST_RUN)
+        ledger=object.__new__(UploadLedger)
+        rows=[first.copy(),second.copy()]
+        with patch.object(ledger,"load",return_value=(rows,"version")),patch.object(ledger,"save") as save:
+            with self.assertRaises(Stop):ledger.claim(account,"2026-12-28",article,"13:1",retry_of=RECONCILED_TEST_RUN)
+            ledger.claim(account,"2026-12-28",article,"14:1",retry_of=FINAL_TEST_RUN)
+            self.assertEqual([r["status"] for r in rows[:2]],["unknown","unknown"])
+            self.assertEqual(rows[-1]["retry_of"],FINAL_TEST_RUN)
+            rows[-1]["status"]="pre_submit_failed"
+            with self.assertRaises(Stop):ledger.claim(account,"2026-12-28",article,"15:1",retry_of=FINAL_TEST_RUN)
+            with self.assertRaises(Stop):ledger.claim(account,"2026-12-28",article,"16:1")
+            self.assertEqual(save.call_count,1)
+        with patch.object(ledger,"load",return_value=([first],"version")),patch.object(ledger,"save") as save:
+            with self.assertRaises(Stop):ledger.claim(account,"2026-12-28",article,"17:1",retry_of=FINAL_TEST_RUN)
             save.assert_not_called()
