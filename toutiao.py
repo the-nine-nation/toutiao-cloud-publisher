@@ -966,7 +966,14 @@ def publish_once(page, c, journal, account, title, body, actual_click=None, befo
         ])
     if success_control() is not None:
         raise Stop("页面提交反馈已存在，无法区分新旧结果，未提交。")
-    if before_submit is not None: before_submit("before-preview")
+    if before_submit is not None:
+        before_submit("before-preview")
+        official(page);security(page,c)
+        btn=configured(page,c,"publish",[
+            page.get_by_role("button",name="立即发布",exact=True),
+            page.get_by_role("button",name="发布",exact=True)])
+        if btn is None or not btn.is_enabled() or footer_confirm() is not None:
+            raise Stop("提交前发布控件变化，未提交。")
     entry = {"account": account, "title_hash": digest(normalized(title)),
              "body_hash": digest(normalized(body)), "at": now(),
              "state": "attempted_unconfirmed"}
@@ -1018,7 +1025,13 @@ def publish_once(page, c, journal, account, title, body, actual_click=None, befo
             if conf is None:
                 conf=configured(page,c,"submit_confirm")
             if conf is not None and conf.is_enabled():
-                if before_submit is not None: before_submit("before-confirm")
+                if before_submit is not None:
+                    before_submit("before-confirm")
+                    official(page);security(page,c)
+                    conf=footer_confirm()
+                    if conf is None:conf=configured(page,c,"submit_confirm")
+                    if conf is None or not conf.is_enabled():
+                        raise Stop("最终确认控件变化，停止。")
                 print("TT_STAGE=FINAL_CONFIRM_CLICK_STARTED")
                 conf.click(timeout=10000)
                 clicked_confirm=True
