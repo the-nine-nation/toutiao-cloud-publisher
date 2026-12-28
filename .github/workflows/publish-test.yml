@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency:
   group: toutiao-live-publish
-  cancel-in-progress: false
+  queue: max
 jobs:
   publish:
     # Disabled until LIVE selectors and the actual submission process are verified.
