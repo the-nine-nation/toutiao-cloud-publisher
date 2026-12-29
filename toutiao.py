@@ -651,10 +651,31 @@ def inspect_test_draft(page,c,account,owner_essay=False):
     return report
 
 
+def publication_target(root, account):
+    """Resolve a read-only status request to the exact owner upload in the ledger."""
+    from article_bundle import owner_upload_bundle
+    request = json.loads((root / "state/preflight-request.json").read_text(encoding="utf8"))
+    if "run" not in request:
+        return "少用社交媒体，多修本心"
+    run = request["run"]
+    if not isinstance(run, str) or not re.fullmatch(r"\d+:\d+", run):
+        raise Stop("发布记录编号无效。")
+    rows = json.loads((root / "state/publish-ledger.json").read_text(encoding="utf8"))
+    matches = [r for r in rows if r.get("run") == run and r.get("account_hash") == digest(account)]
+    if len(matches) != 1:
+        raise Stop("无法唯一核对当前账号的发布记录。")
+    row = matches[0]
+    article = owner_upload_bundle(root, row.get("folder"))
+    if row.get("bundle") != article["digest"] or row.get("title_hash") != article["title_hash"]:
+        raise Stop("稿件版本与发布记录不一致。")
+    return article["title"]
+
+
 def inspect_test_publication(page,c,account):
-    """Read only the owner-approved essay's visible status, never other works."""
+    """Read only the requested work's visible status."""
     official(page);security(page,c)
-    target_title="少用社交媒体，多修本心"
+    target_title = publication_target(Path(__file__).resolve().parent, account)
+    keyword = target_title[:6]
     result={"navigation_found":False,"title_matches":0,"status_candidates":[],"links":[]}
     nav=unique([page.get_by_role("link",name="作品管理",exact=True),page.get_by_role("button",name="作品管理",exact=True),page.get_by_text("作品管理",exact=True),page.get_by_role("link",name="内容管理",exact=True),page.get_by_text("内容管理",exact=True)])
     if nav is not None:
@@ -663,7 +684,7 @@ def inspect_test_publication(page,c,account):
     result["search_used"]=False
     for _ in range(15):
         if search.count()==1 and search.is_visible():
-            search.fill("少用社交媒体",timeout=5000)
+            search.fill(keyword,timeout=5000)
             search.press("Enter",timeout=5000)
             result["search_used"]=True
             break
@@ -704,8 +725,8 @@ def inspect_test_publication(page,c,account):
             if not filt.evaluate("e=>e.classList.contains('selected')"):continue
             search=page.get_by_placeholder("搜索关键词",exact=True)
             if search.count()!=1 or not search.is_visible():continue
-            if search.input_value()!="少用社交媒体":
-                search.fill("少用社交媒体",timeout=5000);search.press("Enter",timeout=5000)
+            if search.input_value()!=keyword:
+                search.fill(keyword,timeout=5000);search.press("Enter",timeout=5000)
             for _ in range(12):
                 official(page);security(page,c)
                 time.sleep(.3)
