@@ -187,5 +187,16 @@
     "reconciliation_probe": 52242043152,
     "owner_confirmed_no_record": true,
     "finished_at": "2026-12-28T14:52:08.937475+08:00"
+  },
+  {
+    "account_hash": "08f82c8b0555580c187b50860ebf6749643abf27065530755835ba89b7750f67",
+    "day": "2026-12-29",
+    "folder": "2026-12-29-别急着凑齐新三件套",
+    "title_hash": "246d7a95aa6c2bdfbd968a3b60dd43992ab7b3878a9ec396cf073d080a46164b",
+    "body_hash": "b93856d7766cc2fe4934ed60904df7716066d019f7271ee5fe894c3c078c8e9f",
+    "bundle": "fee2215d1c71ee49a360f8c5e6a25502ec05db10d7c8723ae42ca77283497be1",
+    "run": "52465893074:1",
+    "status": "attempted_unconfirmed",
+    "at": "2026-12-29T14:38:16.652962+08:00"
   }
 ]
