@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -211,6 +212,24 @@ def login_diagnostic(output):
     return "UNKNOWN_SAFE_STOP"
 
 
+LOGIN_RETRY_DELAYS = (5, 10, 20)
+
+
+def _run_browser_process(action, args, root, env):
+    """Retry only the read-only check. Each process opens a fresh browser profile."""
+    delays = LOGIN_RETRY_DELAYS if action == "check-login" else ()
+    for attempt in range(len(delays) + 1):
+        result = subprocess.run(args, cwd=root, env=env, capture_output=True, timeout=180)
+        if result.returncode == 0 or attempt == len(delays):
+            return result
+        diagnostic = login_diagnostic(result.stdout + b"\n" + result.stderr)
+        if diagnostic != "SITE_ACCESS_OR_NETWORK_FAILED":
+            return result
+        delay = delays[attempt]
+        print(f"AUTH_RETRY={attempt + 1}/{len(delays)} reason={diagnostic} delay={delay}s", flush=True)
+        time.sleep(delay)
+
+
 def run_browser(action, root, cookie, account, article=None, config=None):
     with tempfile.TemporaryDirectory(prefix="tt-private-") as temp:
         tmp = Path(temp)
@@ -233,7 +252,7 @@ def run_browser(action, root, cookie, account, article=None, config=None):
         env = {k: v for k, v in os.environ.items()
                if k not in {"TOUTIAO_COOKIES_JSON","GH_TOKEN","GITHUB_TOKEN","ACTIONS_RUNTIME_TOKEN"}}
         try:
-            result = subprocess.run(args, cwd=root, env=env, capture_output=True, timeout=180)
+            result = _run_browser_process(action, args, root, env)
         except (OSError, subprocess.TimeoutExpired):
             if action in ('check-login','inspect-editor','calibrate-draft','inspect-test-draft','inspect-test-publication'):
                 print('AUTH_DIAGNOSTIC=RUNNER_TIMEOUT_OR_LAUNCH_ERROR')
