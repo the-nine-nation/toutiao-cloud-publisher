@@ -1,4 +1,4 @@
-# 人工文章文件夹
+# 文章文件夹
 
 一篇文章放入 outbox/YYYY-MM-DD-主题/，article.md 第一段 # 标题，正文图片用独立 Markdown 相对引用 ![说明](asset/01.jpg)，图片与唯一 cover.jpg/png/webp 一并放在同级 asset/。
 
